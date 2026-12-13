@@ -253,4 +253,34 @@ public final class Store: @unchecked Sendable {
         }
         return out.sorted { $0.ts < $1.ts }
     }
+
+    // MARK: 验收用
+
+    /// 往数据目录里灌满合成的历史：30 天小时汇总（每小时 40 个 App × 4 种状态 × 2 种电源）和 6 小时原始数据（每 30 秒一行，每行 40 个 App）。
+    /// 只给 siprobe fill-history 用，用来在“历史已存满”的状态下验收自身开销
+    public func fillSynthetic(profile: ChipProfile, now: Double) {
+        for hOff in stride(from: 30 * 24, to: 0, by: -1) {
+            var d = Delta()
+            let hour = Int(now / 3600) - hOff
+            for src in 0..<2 {
+                var hv = Delta.HourVals(); hv.up = 1800; hv.screen = 1500; hv.bright = 900
+                d.hours[.init(hour: hour, src: src)] = hv
+                for p in Part.all(profile) { d.blocks[.init(hour: hour, src: src, block: p.id)] = 0.5 }
+                for a in 0..<40 {
+                    for st in 0..<4 {
+                        var av = Delta.AppVals(); av.cpu = 0.01; av.gpu = 0.005; av.active = 60; av.wakeN = 100; av.wakeS = 60
+                        d.apps[.init(hour: hour, src: src, app: "com.example.app\(a)", state: st, mode: 0)] = av
+                        d.exes[.init(hour: hour, app: "com.example.app\(a)", exe: "exe\(st)", mode: 0)] = 0.01
+                    }
+                }
+            }
+            _ = commit(d)
+        }
+        compact(before: Int(now / 3600))
+        var t = now - 6 * 3600
+        let b = Breakdown(total: 6, main: 3.5, off: 2, usb: 0, ac: false, blocks: profile.blocks.map { _ in 0.2 }, railsOther: 0.1, rest: 1.4)
+        let apps = (0..<40).map { AppRecord(key: "com.example.app\($0)", name: "App \($0)", state: 2, cpuW: 0.02, gpuW: 0.01) }
+        while t < now { appendRaw(PowerRow(ts: t, dt: 30, b: b, src: 0, bright: 0.5, apps: apps)); t += 30 }
+        flushRaw()
+    }
 }

@@ -11,6 +11,8 @@
 //   siprobe cpu                       各 App 的 CPU 时间、内核记的能量、空闲唤醒（5 秒）
 //   siprobe topology                  每个逻辑核是 P 核还是 E 核
 //   siprobe bench                     采样各部分一次花多少 CPU 时间
+//   siprobe watch <pid> <秒>          量一个进程（比如 SiLens 自己）在这段时间里的 CPU、其中 P 核的比例、空闲唤醒、磁盘写入。验收自身开销用
+//   siprobe fill-history <目录>       往一个空的数据目录里灌满 6 小时原始数据和 30 天小时汇总（合成的），用来在“历史已存满”的状态下验收开销
 //   siprobe export [秒]               把这台机器的基本事实导出成一份 JSON，附在适配新芯片的拉取请求里（默认平均 10 秒）
 //   siprobe calibrate-screen          扫 11 档亮度，量“其他”那一块，打印可以贴进芯片配置的 screen 段（约 4 分钟）
 import Foundation
@@ -68,6 +70,28 @@ case "export":
     ]
     obj["note"] = "这份 JSON 只有读数，没有任何个人数据。附在适配请求里。"
     print(String(decoding: try! JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self))
+
+case "watch":
+    guard args.count > 2, let pid = Int32(args[1]), let secs = Double(args[2]) else { fail("用法：siprobe watch <pid> <秒>") }
+    func ru() -> rusage_info_v6? {
+        var r = rusage_info_v6()
+        let ok = withUnsafeMutablePointer(to: &r) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V6, $0) } }
+        return ok == 0 ? r : nil
+    }
+    guard let a = ru() else { fail("读不到 pid \(pid)") }
+    Thread.sleep(forTimeInterval: secs)
+    guard let b = ru() else { fail("pid \(pid) 已经退出") }
+    let cpu = Clock.seconds(ticks: (b.ri_user_time + b.ri_system_time) - (a.ri_user_time + a.ri_system_time))
+    let pcpu = Clock.seconds(ticks: (b.ri_user_ptime + b.ri_system_ptime) - (a.ri_user_ptime + a.ri_system_ptime))
+    print(String(format: "%.0f 秒里：CPU %.3f%% 个核（%.2f 秒），其中 P 核 %.0f%%；空闲唤醒 %.2f 次/秒，中断唤醒 %.2f 次/秒；磁盘写入 %.1f KB",
+                 secs, cpu / secs * 100, cpu, cpu > 0 ? pcpu / cpu * 100 : 0, Double(b.ri_pkg_idle_wkups - a.ri_pkg_idle_wkups) / secs,
+                 Double(b.ri_interrupt_wkups - a.ri_interrupt_wkups) / secs, Double(b.ri_diskio_byteswritten - a.ri_diskio_byteswritten) / 1024))
+
+case "fill-history":
+    guard args.count > 1 else { fail("用法：siprobe fill-history <目录>") }
+    let profile = requireProfile()
+    try! Store(dir: URL(fileURLWithPath: args[1])).fillSynthetic(profile: profile, now: Clock.wall)
+    print("灌好了：\(args[1])")
 
 case "info":
     print("平台名  \(machine.platform)\n机型    \(machine.model)\n芯片    \(machine.brand)\n系统    macOS \(machine.osVersion)")
