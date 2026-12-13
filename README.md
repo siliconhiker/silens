@@ -199,3 +199,7 @@ docs/                      适配新芯片的步骤和给编程 Agent 的提示�
 芯片相关的东西只有两处：`Resources/chips/*.json`（数据）和 `ChipProfile.swift`（这份数据的格式）。采样、分解、归因、界面里没有任何写死的 SMC 键名。
 
 为什么不开 App Sandbox：沙盒里的进程打不开 AppleSMC，一个读数都拿不到。所以这个 App 上不了 Mac App Store，只能用 DMG 发。
+
+## 许可证
+
+[MIT](LICENSE)。
