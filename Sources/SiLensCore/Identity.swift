@@ -61,6 +61,12 @@ public final class IdentityResolver: @unchecked Sendable {
         return (Int32(s.pbsi_ppid), s.pbsi_uid, 0)
     }
 
+    /// 读不到路径时（别的用户的进程、刚退出的进程）退回内核记的短名字
+    static func shortName(_ pid: Int32) -> String {
+        var buf = [CChar](repeating: 0, count: 64)
+        return proc_name(pid, &buf, 64) > 0 ? String(cString: buf) : "pid \(pid)"
+    }
+
     /// 路径里最外层的 .app：这样 Chrome Helper、各种 XPC 服务都并回主 App
     static func outermostApp(_ path: String) -> String? {
         guard let r = path.range(of: ".app/") else { return nil }
@@ -83,7 +89,7 @@ public final class IdentityResolver: @unchecked Sendable {
         let k = Key(pid: pid, start: start)
         if let id = cache[k] { return id }
         let path = Self.path(pid)
-        let exe = path.isEmpty ? "?" : (path as NSString).lastPathComponent
+        let exe = path.isEmpty ? Self.shortName(pid) : (path as NSString).lastPathComponent
         var result: Identity
         if let app = Self.outermostApp(path) {
             let b = bundle(atAppPath: app)
@@ -91,6 +97,8 @@ public final class IdentityResolver: @unchecked Sendable {
         } else if let r = Self.responsible?(pid), r > 0, r != pid, let app = Self.outermostApp(Self.path(r)) {
             let b = bundle(atAppPath: app)
             result = Identity(key: AppKey(b.id), name: b.name, exe: exe, viaResponsibility: true)
+        } else if let running = NSRunningApplication(processIdentifier: pid), let bid = running.bundleIdentifier {
+            result = Identity(key: AppKey(bid), name: running.localizedName ?? exe, exe: exe, viaResponsibility: false)
         } else if let app = parentApp(pid) {
             let b = bundle(atAppPath: app)
             result = Identity(key: AppKey(b.id), name: b.name, exe: exe, viaResponsibility: false)

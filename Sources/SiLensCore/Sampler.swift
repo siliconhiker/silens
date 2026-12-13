@@ -72,6 +72,8 @@ public final class Sampler: @unchecked Sendable {
     }
 
     public static var defaultDirectory: URL {
+        // 开发和测试用：SILENS_DATA_DIR 指定另一个数据目录，不碰真实历史
+        if let d = ProcessInfo.processInfo.environment["SILENS_DATA_DIR"] { return URL(fileURLWithPath: d) }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let dir = support.appendingPathComponent("SiLens")
         // 改名前叫 PowerSplit：第一次启动时把旧目录整个挪过来，用户放的芯片配置不丢

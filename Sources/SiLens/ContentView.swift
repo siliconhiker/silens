@@ -167,18 +167,18 @@ struct RankingView: View {
                 ForEach(engine.ranking.prefix(25)) { r in
                     GridRow {
                         Text(r.name + (AppKey(r.app).isSystem ? "（系统）" : "")).lineLimit(1).truncationMode(.middle).help(r.app)
-                        Text(String(format: "%.2f Wh", r.wh)); Text(String(format: "%.2f", r.gpuWh))
-                        Text(String(format: "%.1f 小时", r.activeS / 3600)); Text(String(format: "%.0f%%", r.bgShare * 100))
+                        Text(energy(r.wh)); Text(energy(r.gpuWh))
+                        Text(duration(r.activeS)); Text(String(format: "%.0f%%", r.bgShare * 100))
                     }
                     .font(.system(size: 12)).monospacedDigit()
                 }
                 if !engine.basicMode {
                     Divider()
                     GridRow {
-                        Text("系统和读不到的进程").foregroundStyle(.secondary); Text(String(format: "%.2f Wh", engine.rankBlocks["sys"] ?? 0)); Text(""); Text(""); Text("")
+                        Text("系统和读不到的进程").foregroundStyle(.secondary); Text(energy(engine.rankBlocks["sys"] ?? 0)); Text(""); Text(""); Text("")
                     }.font(.system(size: 12)).monospacedDigit()
                     GridRow {
-                        Text("空闲底数").foregroundStyle(.secondary); Text(String(format: "%.2f Wh", engine.rankBlocks["idle"] ?? 0)); Text(""); Text(""); Text("")
+                        Text("空闲底数").foregroundStyle(.secondary); Text(energy(engine.rankBlocks["idle"] ?? 0)); Text(""); Text(""); Text("")
                     }.font(.system(size: 12)).monospacedDigit()
                 }
             }
@@ -296,3 +296,6 @@ final class RailReader: @unchecked Sendable {
         }
     }
 }
+
+func energy(_ wh: Double) -> String { wh >= 0.1 ? String(format: "%.2f Wh", wh) : String(format: "%.0f mWh", wh * 1000) }
+func duration(_ s: Double) -> String { s >= 3600 ? String(format: "%.1f 小时", s / 3600) : String(format: "%.0f 分钟", s / 60) }
