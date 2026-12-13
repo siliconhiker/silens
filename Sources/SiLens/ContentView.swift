@@ -69,10 +69,18 @@ struct SummaryView: View {
                         Text(String(format: "%.1f W", w)).font(.system(size: 28, weight: .semibold)).monospacedDigit()
                         Text("过去\(span)用电池时的平均功耗（用电池 \(duration(a.batteryS))）").font(.caption).foregroundStyle(.secondary)
                     }
+                    if let rem = engine.remainingWh, w > 0 {
+                        // 现在用着电池：按这段时间的平均功耗，剩下的电还能用多久
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(hoursText(rem / w)).font(.system(size: 28, weight: .semibold)).monospacedDigit()
+                            Text("按这个功耗，剩余电量（\(engine.remainingPct.map { String(format: "%.0f%%，", $0 * 100) } ?? "")\(String(format: "%.0f Wh", rem))）还能用多久")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     if let full = engine.fullWh, w > 0 {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(String(format: "%.1f 小时", full / w)).font(.system(size: 28, weight: .semibold)).monospacedDigit()
-                            Text(String(format: "按这个功耗，满电（%.0f Wh）能用多久", full)).font(.caption).foregroundStyle(.secondary)
+                            Text(hoursText(full / w)).font(.system(size: engine.remainingWh == nil ? 28 : 18, weight: .semibold)).monospacedDigit()
+                            Text(String(format: "满电（%.0f Wh）能用多久", full)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 } else if let a = engine.average, let all = a.all {
@@ -352,4 +360,8 @@ struct AppLabel: View {
         .help([key, i.path, i.what].compactMap { $0 }.joined(separator: "\n"))
         .frame(maxWidth: 420, alignment: .leading)
     }
+}
+
+func hoursText(_ h: Double) -> String {
+    h >= 1 ? String(format: "%.0f 小时 %02.0f 分", h.rounded(.down), (h - h.rounded(.down)) * 60) : String(format: "%.0f 分钟", h * 60)
 }

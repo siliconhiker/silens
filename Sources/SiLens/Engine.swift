@@ -20,6 +20,9 @@ final class Engine: ObservableObject {
     @Published var findings: [Finding] = []
     @Published var avgBatteryWatts: Double?
     @Published var fullWh: Double?
+    /// 现在用电池时的剩余电量，Wh（接着电源时为 nil）
+    @Published var remainingWh: Double?
+    @Published var remainingPct: Double?
     @Published var ranking: [Store.RankRow] = []
     @Published var rankBlocks: [String: Double] = [:]
     @Published var rankHours = 24 { didSet { refreshRanking() } }
@@ -74,6 +77,8 @@ final class Engine: ObservableObject {
         error = recorder.error
         rows = recorder.rows()
         if avgWindow <= 6 * 3600 { refreshAverage() }
+        let b = Battery.state()
+        refreshRemaining(b, volts: profile?.batteryNominalVolts?[machine.model] ?? b?.volts)
         chart = ChartBucket.make(rows: rows, window: window, parts: parts.count)
         let t1 = rows.last?.ts ?? now
         jumps = Attribution.jumps(rows, since: t1 - window)
@@ -90,9 +95,17 @@ final class Engine: ObservableObject {
         findings = Findings.evaluate(x)
         avgBatteryWatts = x.avgBatteryWatts
         fullWh = full
+        refreshRemaining(b, volts: volts)
         refreshAverage()
         let unseen = !Set(findings.map(\.id)).isSubset(of: seenFindings)
         if menu.dot != unseen { menu.dot = unseen }
+    }
+
+    func refreshRemaining(_ b: Battery.State?, volts: Double?) {
+        if let b, b.source == .battery, let cur = b.rawCurrent, let v = volts {
+            remainingWh = cur * v / 1000
+            remainingPct = b.rawMax.map { cur / $0 }
+        } else { remainingWh = nil; remainingPct = nil }
     }
 
     /// 6 小时以内用原始数据（按时长加权），更长用小时汇总
