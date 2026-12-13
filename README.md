@@ -1,4 +1,4 @@
-# PowerSplit（功耗拆解）
+# SiLens（硅鉴）
 
 一个 macOS App：把 Apple Silicon 笔记本的整机功耗拆成 CPU、GPU、内存、屏幕等几块，并在功耗突然变高（或变低）时帮你找出是哪一块、哪个进程造成的。
 
@@ -11,13 +11,13 @@
 
 ## 安装
 
-1. 打开 `PowerSplit-<版本>.dmg`，把 PowerSplit 拖进“应用程序”。
+1. 打开 `SiLens-<版本>.dmg`，把 SiLens 拖进“应用程序”。
 2. 第一次打开会被系统拦下，因为这个 App 用的是临时签名（ad-hoc），没有经过苹果公证。两种办法任选：
-   - 到“系统设置 → 隐私与安全性”，页面下方会出现 PowerSplit 被阻止的提示，点“仍要打开”。
+   - 到“系统设置 → 隐私与安全性”，页面下方会出现 SiLens 被阻止的提示，点“仍要打开”。
    - 或者在终端里去掉下载时系统打上的隔离标记，然后正常打开：
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/PowerSplit.app
+xattr -dr com.apple.quarantine /Applications/SiLens.app
 ```
 
 在 macOS 27.2 上试过：带隔离标记的 App 第一次打开时系统弹出一个对话框，App 不启动；执行上面这条命令后能正常启动。“系统设置”里那条路是 macOS 15 起的通行做法，没有在 27 上点过。自己从源码构建出来的 App 没有隔离标记，不会被拦。
@@ -47,7 +47,7 @@ xattr -dr com.apple.quarantine /Applications/PowerSplit.app
 
 鼠标停在格子上能看到这一块对应哪个 SMC 键、是怎么对出来的。
 
-**下半部分是各块随时间的堆叠图**，可以看 15 分钟、1 小时、6 小时。历史存在 `~/Library/Application Support/PowerSplit/`，重开 App 不会清空，最多留 6 小时。
+**下半部分是各块随时间的堆叠图**，可以看 15 分钟、1 小时、6 小时。历史存在 `~/Library/Application Support/SiLens/`，重开 App 不会清空，最多留 6 小时。
 
 **跳变归因。** 图下面一行是自动找到的跳变（比如 `14:42 +3.1 W`），点一下就拿跳变前 4 分钟和后 4 分钟比。也可以在图上按住鼠标拖出一段，和它前面同样长的一段比。结果是三张表：
 
@@ -101,7 +101,7 @@ M5 上有 29 个键各对应一路电源轨（名字形如 `PP0b`、`PR8l`），
 - **“CPU 缓存”这一路的归属证据最弱。** 它的电压约等于 P 核、E 核两者较高的那个再加 0.06 V，推断是两簇共用的缓存供电。
 - **Neural Engine 没有对出单独的一路**，在“其他部件”里。
 - **Wi-Fi 和蓝牙在“主轨其余”里**，空闲时各不超过约 0.2 W，这个方法分辨不出来。
-- **“主轨其余”里有转换损耗**，SoC 里哪一块涨它也跟着涨，大致是 1.5 W 加上各路之和的两成。所以某个模块真正引起的整机功耗比它那一格显示的要多一些。
+- **“主轨其余”里有转换损耗**：约 1.1 W 基础开销，加上有读数的各路每多 1 W 约多 0.4 W（2026-12-13 用 6 小时历史拟合）。所以某个模块真正引起的整机功耗比它那一格显示的要多一些。
 - **屏幕标定只对 `Mac17,3` 有。** 同样是 M5 的别的机型（屏幕不同）能看分解，但脚注里没有屏幕的预期值。
 
 这些结论背后的实验记录在看板仓库 `mac-perf-dashboard` 的 README“整机功耗分解”一节。
@@ -118,34 +118,34 @@ swift test
 scripts/build_dmg.sh
 ```
 
-第二条命令在 `dist/` 下生成 `PowerSplit.app` 和 `PowerSplit-<版本>.dmg`。想用自己的证书签名，设环境变量 `SIGN_ID`；版本号用 `VERSION`。
+第二条命令在 `dist/` 下生成 `SiLens.app` 和 `SiLens-<版本>.dmg`。想用自己的证书签名，设环境变量 `SIGN_ID`；版本号用 `VERSION`。
 
 开发时不用打包，直接跑：
 
 ```bash
-swift run PowerSplit
+swift run SiLens
 ```
 
-命令行工具 `psprobe` 和 App 用同一套采集代码，适配芯片、核对读数时用：
+命令行工具 `siprobe` 和 App 用同一套采集代码，适配芯片、核对读数时用：
 
 ```bash
-swift run psprobe info
+swift run siprobe info
 ```
 
 想看“不支持的芯片”是什么样，可以让它假装成别的平台：
 
 ```bash
-POWERSPLIT_PLATFORM=t8103 swift run PowerSplit
+SILENS_PLATFORM=t8103 swift run SiLens
 ```
 
-子命令有 `info`、`keys`、`diff`、`sample`、`gpu`、`cpu`、`bench`、`calibrate-screen`，说明在 [Sources/psprobe/main.swift](Sources/psprobe/main.swift) 开头。
+子命令有 `info`、`keys`、`diff`、`sample`、`gpu`、`cpu`、`bench`、`calibrate-screen`，说明在 [Sources/siprobe/main.swift](Sources/siprobe/main.swift) 开头。
 
 ## 代码结构
 
 ```
 Sources/
   CSMC/                    C：打开 AppleSMC、枚举键、读一个键。调用结构体的内存布局必须和内核驱动一致，所以留在 C 里
-  PowerSplitCore/          不带界面的全部逻辑，App 和 psprobe 共用
+  SiLensCore/          不带界面的全部逻辑，App 和 siprobe 共用
     Machine.swift          这台机器的平台名和机型
     ChipProfile.swift      芯片配置的格式、加载、按平台名匹配   ← 适配层
     Resources/chips/       每种芯片一份 JSON                     ← 适配新芯片只动这里
@@ -156,8 +156,8 @@ Sources/
     ProcessCPU.swift       各 App 的 CPU
     Recorder.swift         后台采样线程、6 小时历史、存盘
     Attribution.swift      找跳变、比较两段、生成一句话结论
-  PowerSplit/              SwiftUI 界面
-  psprobe/                 命令行工具
+  SiLens/              SwiftUI 界面
+  siprobe/                 命令行工具
 Tests/                     分解结果和原 Python 看板逐项对照、跳变检测、标定插值
 scripts/build_dmg.sh       编译 → .app → 签名 → DMG
 assets/brand/              图标设计稿：App 图标（SiLens.icns、1024 PNG）、矢量标志、菜单栏模板图、效果图

@@ -91,7 +91,7 @@ public struct ChipProfile: Codable, Sendable {
 public enum ChipRegistry {
     /// 用户自己放的配置：不用重新编译 App 就能试一份新芯片的配置。同一个 id 时它盖过内置的
     public static var userDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PowerSplit/chips")
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("SiLens/chips")
     }
 
     public static func loadAll() -> [ChipProfile] {

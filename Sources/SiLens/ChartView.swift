@@ -1,5 +1,5 @@
 import Charts
-import PowerSplitCore
+import SiLensCore
 import SwiftUI
 
 /// 各块功率随时间的堆叠图。按住鼠标拖出一段，松开后和它前面同样长的一段比

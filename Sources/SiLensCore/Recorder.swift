@@ -39,7 +39,13 @@ public final class Recorder: @unchecked Sendable {
     }
 
     public static var defaultStore: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PowerSplit")
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = support.appendingPathComponent("SiLens")
+        // 改名前叫 PowerSplit：第一次启动时把旧目录整个挪过来，历史和用户放的芯片配置都不丢
+        let old = support.appendingPathComponent("PowerSplit")
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: dir.path), fm.fileExists(atPath: old.path) { try? fm.moveItem(at: old, to: dir) }
+        return dir
     }
 
     // MARK: 读
@@ -65,7 +71,7 @@ public final class Recorder: @unchecked Sendable {
     public func start() {
         guard thread == nil else { return }
         let t = Thread { [weak self] in self?.run() }
-        t.name = "PowerSplit.sampler"
+        t.name = "SiLens.sampler"
         t.qualityOfService = .utility
         thread = t
         t.start()

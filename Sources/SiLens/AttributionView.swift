@@ -1,4 +1,4 @@
-import PowerSplitCore
+import SiLensCore
 import SwiftUI
 
 /// 自动找到的跳变：点一下就拿跳变前 4 分钟和后 4 分钟比

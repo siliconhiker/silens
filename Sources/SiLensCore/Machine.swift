@@ -20,8 +20,8 @@ public struct Machine: Sendable {
             if let d = v as? Data { return String(decoding: d.prefix { $0 != 0 }, as: UTF8.self) }
             return (v as? String) ?? ""
         }
-        // 开发时用：POWERSPLIT_PLATFORM=t8103 可以在这台机器上看“别的芯片”会走到哪条路
-        let platform = ProcessInfo.processInfo.environment["POWERSPLIT_PLATFORM"] ?? prop("platform-name").lowercased()
+        // 开发时用：SILENS_PLATFORM=t8103 可以在这台机器上看“别的芯片”会走到哪条路
+        let platform = ProcessInfo.processInfo.environment["SILENS_PLATFORM"] ?? prop("platform-name").lowercased()
         return Machine(platform: platform, model: sysctl("hw.model"),
                        brand: sysctl("machdep.cpu.brand_string"), osVersion: sysctl("kern.osproductversion"))
     }()

@@ -1,8 +1,8 @@
 # 适配一种新芯片
 
-PowerSplit 里和芯片有关的知识全部在一份 JSON 里（`Sources/PowerSplitCore/Resources/chips/<平台名>.json`）。适配一种新芯片就是在那台机器上做几组实验，把结果写成一份新的 JSON，不需要改 Swift 代码。
+SiLens 里和芯片有关的知识全部在一份 JSON 里（`Sources/SiLensCore/Resources/chips/<平台名>.json`）。适配一种新芯片就是在那台机器上做几组实验，把结果写成一份新的 JSON，不需要改 Swift 代码。
 
-这份文档先讲为什么每种芯片要单独适配，再讲配置里每个字段是什么，最后是一步一步的实验做法。M5 的配置 [t8142.json](../Sources/PowerSplitCore/Resources/chips/t8142.json) 可以当样板对着看。
+这份文档先讲为什么每种芯片要单独适配，再讲配置里每个字段是什么，最后是一步一步的实验做法。M5 的配置 [t8142.json](../Sources/SiLensCore/Resources/chips/t8142.json) 可以当样板对着看。
 
 ## 为什么不能通用
 
@@ -21,8 +21,8 @@ PowerSplit 里和芯片有关的知识全部在一份 JSON 里（`Sources/PowerS
 |---|---|---|
 | `schema` | 配置格式版本，现在是 `1` | 照抄 |
 | `id`、`name` | 配置的标识和显示名 | 自己起，`id` 建议用平台名 |
-| `platforms` | 匹配哪些平台名 | `psprobe info` 的“平台名” |
-| `verifiedModels` | 在哪些机型上做过实验 | `psprobe info` 的“机型”。别的机型也能用这份配置，界面上会提示没有核对过 |
+| `platforms` | 匹配哪些平台名 | `siprobe info` 的“平台名” |
+| `verifiedModels` | 在哪些机型上做过实验 | `siprobe info` 的“机型”。别的机型也能用这份配置，界面上会提示没有核对过 |
 | `keys.total` | 整机功率的键，按顺序取第一个读得到的 | 第 3 步 |
 | `keys.main` | 主电源轨的键 | 第 4 步 |
 | `keys.acInput` | 适配器输入功率的键，大于 0.5 W 当作接着电源。没有填 `null` | 插拔电源看哪个键从 0 变成整机那么大 |
@@ -37,7 +37,7 @@ PowerSplit 里和芯片有关的知识全部在一份 JSON 里（`Sources/PowerS
 
 `blocks` 的顺序就是堆叠图从下往上的顺序。没有列进 `blocks` 的电源轨不会丢，它们合在“其他部件”里；所以先只对出把握大的几路，以后再补，分解的总和始终等于整机。
 
-分解的公式是固定的（[Breakdown.swift](../Sources/PowerSplitCore/Breakdown.swift)）：
+分解的公式是固定的（[Breakdown.swift](../Sources/SiLensCore/Breakdown.swift)）：
 
 ```
 其他       = 整机 − 主轨 − USB 向外供电
@@ -57,15 +57,15 @@ PowerSplit 里和芯片有关的知识全部在一份 JSON 里（`Sources/PowerS
 先编译工具：
 
 ```bash
-swift build --product psprobe
+swift build --product siprobe
 ```
 
-下面的命令都写成 `psprobe …`，实际是 `.build/debug/psprobe …`。
+下面的命令都写成 `siprobe …`，实际是 `.build/debug/siprobe …`。
 
 ## 第 1 步：认出这台机器
 
 ```bash
-psprobe info
+siprobe info
 ```
 
 记下平台名和机型。“芯片配置”那一行应该是“没有”。
@@ -73,7 +73,7 @@ psprobe info
 ## 第 2 步：看有哪些功率键
 
 ```bash
-psprobe keys 10
+siprobe keys 10
 ```
 
 它列出 SMC 里所有以 `P` 开头、类型是浮点的键和 10 秒平均。从里面找三类东西：
@@ -95,7 +95,7 @@ psprobe keys 10
 ioreg -rn AppleSmartBattery | grep -E '"AppleRawCurrentCapacity"|"Voltage"'
 ```
 
-3. 实际功率 =（容量下降的 mAh × 平均电压）÷ 时长。同一段时间里用 `psprobe keys <秒数>` 量各候选键的平均，哪个最接近就用哪个。
+3. 实际功率 =（容量下降的 mAh × 平均电压）÷ 时长。同一段时间里用 `siprobe keys <秒数>` 量各候选键的平均，哪个最接近就用哪个。
 4. 换一个明显不同的负载（比如 2 个核跑满）再做一次。只做一次分不清候选键是差一个比例还是差一个固定值。
 
 `ioreg` 里的 `Amperage` 更新很慢，不能当瞬时参照；要用容量的下降。
@@ -107,13 +107,13 @@ ioreg -rn AppleSmartBattery | grep -E '"AppleRawCurrentCapacity"|"Voltage"'
 主电源轨是这样一个键：数值比整机小，SoC 负载涨多少它就涨多少，而“整机 − 它”在各种计算负载下基本不变、只随屏幕亮度变。
 
 ```bash
-psprobe diff 20 "4核跑满" -n 4 -- yes
+siprobe diff 20 "4核跑满" -n 4 -- yes
 ```
 
 `diff` 先量 20 秒基线，再启动 `--` 后面的命令（`-n 4` 是同时启动 4 份）量 20 秒，然后杀掉它，按变化从大到小列出各键。看涨幅和整机几乎一样的那个键。然后手动把亮度从最低拉到最高各量一次：
 
 ```bash
-psprobe diff 15 "亮度最高"
+siprobe diff 15 "亮度最高"
 ```
 
 （不带命令时，在它提示“现在加上负载”的时候去调亮度。）亮度变化应当只让整机涨，候选的主轨键不动。
@@ -126,8 +126,8 @@ psprobe diff 15 "亮度最高"
 
 | 想找的模块 | 负载 | 看什么 |
 |---|---|---|
-| P 核 | `psprobe diff 20 P核 -- yes` | 涨得最多的那一路。再加 `-n 4` 做一次，它应当接着涨 |
-| E 核 | `psprobe diff 20 E核 -- taskpolicy -b yes`（后台优先级的线程只在 E 核上跑），可以加 `-n 6` | 另一路涨，P 核那一路基本不动 |
+| P 核 | `siprobe diff 20 P核 -- yes` | 涨得最多的那一路。再加 `-n 4` 做一次，它应当接着涨 |
+| E 核 | `siprobe diff 20 E核 -- taskpolicy -b yes`（后台优先级的线程只在 E 核上跑），可以加 `-n 6` | 另一路涨，P 核那一路基本不动 |
 | GPU | 第二段时跑一个吃 GPU 的程序（Core ML 指定 GPU、Metal 示例、浏览器里的 WebGL 压测） | 一路大涨，CPU 的几路只小涨 |
 | 内存 | 交替跑“只在寄存器里算”和“在两大块内存之间拷”的同线程数程序，比较两者 | 只在拷内存时涨的那几路。M5 上是三路 |
 
@@ -136,7 +136,7 @@ psprobe diff 15 "亮度最高"
 - **比较要控制变量。** 找内存不能拿“拷内存”直接和“空闲”比，那样 CPU 的几路也在涨。要和同样线程数的纯计算比。
 - **写内存负载要防编译器。** `memcpy` 的结果没人用时会被整段删掉，测出来的是空转。循环里要加带指针输入的屏障，例如 `__asm__ volatile("" : : "r"(dst), "r"(src) : "memory")`。
 - **确认负载真的在跑你以为的东西。** 内存块太大会开始换页，带宽掉到几 GB/s，电源轨的表现完全不同。
-- **看电压能帮忙。** 每个功率键 `PP??` 有配对的电压键 `VP??`。核的供电电压会随频率变（M5 的 P 核 0.62 → 1.01 V），内存颗粒的供电电压基本不变。`psprobe keys` 只列功率键，电压键要自己另读。
+- **看电压能帮忙。** 每个功率键 `PP??` 有配对的电压键 `VP??`。核的供电电压会随频率变（M5 的 P 核 0.62 → 1.01 V），内存颗粒的供电电压基本不变。`siprobe keys` 只列功率键，电压键要自己另读。
 - **对不出来就不写。** 没把握的轨留在“其他部件”里，比写一个错的归属好。把证据的强弱写进 `note`，归属是对出来的都标 `"source": "inferred"`。
 
 ## 第 6 步：弄清两个差值里有什么
@@ -154,13 +154,13 @@ psprobe diff 15 "亮度最高"
 先把前面几步的结果写成 JSON（`screen` 先留空 `{}`），放到用户配置目录里，这样不用重新编译就能生效：
 
 ```bash
-mkdir -p ~/Library/Application\ Support/PowerSplit/chips
+mkdir -p ~/Library/Application\ Support/SiLens/chips
 ```
 
 把文件存成那个目录下的 `<平台名>.json`。然后：
 
 ```bash
-psprobe calibrate-screen
+siprobe calibrate-screen
 ```
 
 它把亮度打乱顺序设 11 档、来回两遍，每档停 10 秒（前 4 秒不计），量“其他”那一块，大约 4 分钟，结束后（包括按 Ctrl-C）恢复原来的亮度。打乱顺序、第二遍反过来走，是为了让机器慢慢变热带来的漂移不会全压在高亮度或低亮度一头。输出的最后一段可以直接贴进配置的 `screen` 里。
@@ -170,11 +170,11 @@ psprobe calibrate-screen
 ## 第 8 步：验证
 
 ```bash
-psprobe info
+siprobe info
 ```
 
 ```bash
-psprobe sample 6
+siprobe sample 6
 ```
 
 `sample` 每 5 秒打印一行分解结果。检查：
@@ -186,8 +186,8 @@ psprobe sample 6
 
 ## 第 9 步：收进仓库
 
-1. 把 JSON 放到 `Sources/PowerSplitCore/Resources/chips/`。
-2. 在 `Tests/PowerSplitCoreTests/CoreTests.swift` 里照 `testSplitMatchesDashboard` 加一个用例：抓一组真实的 SMC 读数，把你手算的分解结果写成期望值。以后有人改分解的代码，这个用例能保证新芯片的结果不变。
+1. 把 JSON 放到 `Sources/SiLensCore/Resources/chips/`。
+2. 在 `Tests/SiLensCoreTests/CoreTests.swift` 里照 `testSplitMatchesDashboard` 加一个用例：抓一组真实的 SMC 读数，把你手算的分解结果写成期望值。以后有人改分解的代码，这个用例能保证新芯片的结果不变。
 3. 在 README 开头的支持列表里加上这颗芯片和核对过的机型，把精度和局限写进“精度和已知的局限”。
 4. `swift test`，`scripts/build_dmg.sh`。
 
@@ -199,6 +199,6 @@ psprobe sample 6
 |---|---|---|
 | 有一个“主电源轨”的键，整机 − 它 ≈ 屏幕 | 树少一层，屏幕拆不出来 | `Breakdown.split`（让 `main` 可以没有），`TreeView.swift` 里的 `Engine.tree()` |
 | 一个模块的功率 = 若干路电源轨之和 | 比如需要“A 轨减 B 轨” | `ChipProfile.Block` 加字段，`Breakdown.split` 里算 `blocks` 的那一行 |
-| GPU 驱动把逐进程 GPU 时间挂在 `IOAccelerator` 的子节点的 `AppUsage` 里 | 归因的 GPU 表是空的（`psprobe gpu` 会直接报错） | `GPUClients.swift` |
+| GPU 驱动把逐进程 GPU 时间挂在 `IOAccelerator` 的子节点的 `AppUsage` 里 | 归因的 GPU 表是空的（`siprobe gpu` 会直接报错） | `GPUClients.swift` |
 
 改了配置格式里已有字段的含义时，把 `ChipProfile.currentSchema` 和所有 JSON 里的 `schema` 一起加一，旧格式的文件会被跳过而不是被读错。只是新增可省的字段不用加。

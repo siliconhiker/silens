@@ -1,16 +1,16 @@
 // 适配新芯片、核对读数用的命令行工具。用法见 docs/adapting-a-chip.md。
 //
-//   psprobe info                      这台机器的平台名、机型，有没有匹配的芯片配置
-//   psprobe keys [秒]                 列出 SMC 里所有以 P 开头的 flt 键和当前读数（默认平均 5 秒）
-//   psprobe diff <秒> [标签] [-n 份数] [-- 命令…]
+//   siprobe info                      这台机器的平台名、机型，有没有匹配的芯片配置
+//   siprobe keys [秒]                 列出 SMC 里所有以 P 开头的 flt 键和当前读数（默认平均 5 秒）
+//   siprobe diff <秒> [标签] [-n 份数] [-- 命令…]
 //                                     连续量两段各 <秒> 的平均，列出变化最大的键。第一段空闲、第二段加负载，
 //                                     就能看出哪一路电源轨跟着这个负载走。给了命令就在第二段开始前启动它（-n 4 就同时启动 4 份）、量完杀掉；
 //                                     不给就自己在提示出现时手动加负载
-//   psprobe sample [次数]             按芯片配置分解，每 5 秒打印一行 JSON（和 App 里的数同源）
-//   psprobe gpu                       各进程的 GPU 时间占比（5 秒）
-//   psprobe calibrate-screen          扫 11 档亮度，量“其他”那一块，打印可以贴进芯片配置的 screen 段（约 4 分钟）
+//   siprobe sample [次数]             按芯片配置分解，每 5 秒打印一行 JSON（和 App 里的数同源）
+//   siprobe gpu                       各进程的 GPU 时间占比（5 秒）
+//   siprobe calibrate-screen          扫 11 档亮度，量“其他”那一块，打印可以贴进芯片配置的 screen 段（约 4 分钟）
 import Foundation
-import PowerSplitCore
+import SiLensCore
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let args = Array(CommandLine.arguments.dropFirst())
@@ -63,7 +63,7 @@ case "keys":
     }
 
 case "diff":
-    guard args.count > 1, let secs = Double(args[1]) else { fail("用法：psprobe diff <秒> [标签] [-- 命令…]") }
+    guard args.count > 1, let secs = Double(args[1]) else { fail("用法：siprobe diff <秒> [标签] [-- 命令…]") }
     let cmd = args.firstIndex(of: "--").map { Array(args[($0 + 1)...]) } ?? []
     let keys = powerKeys(), label = args.count > 2 && !args[2].hasPrefix("-") ? args[2] : "负载"
     print("第一段（基线）\(Int(secs)) 秒…")
@@ -162,5 +162,5 @@ case "calibrate-screen":
     print("\n贴进芯片配置的 \"screen\" 里：\n\"\(machine.model)\": " + json(["date": day, "totalKey": profile.keys.total[0], "points": points]))
 
 default:
-    fail("用法：psprobe info | keys [秒] | diff <秒> [标签] | sample [次数] | gpu | cpu | calibrate-screen")
+    fail("用法：siprobe info | keys [秒] | diff <秒> [标签] | sample [次数] | gpu | cpu | calibrate-screen")
 }

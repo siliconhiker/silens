@@ -1,5 +1,5 @@
 import AppKit
-import PowerSplitCore
+import SiLensCore
 import SwiftUI
 
 /// 界面和后台采样之间的一层。采样一直在跑；界面只在窗口看得见的时候才跟着刷新，

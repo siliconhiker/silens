@@ -1,14 +1,14 @@
 import AppKit
-import PowerSplitCore
+import SiLensCore
 import SwiftUI
 
 @main
-struct PowerSplitApp: App {
+struct SiLensApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var engine = Engine()
 
     var body: some Scene {
-        Window("功耗拆解", id: "main") {
+        Window("SiLens", id: "main") {
             RootView(delegate: delegate)
                 .environmentObject(engine)
                 .frame(minWidth: 880, minHeight: 640)

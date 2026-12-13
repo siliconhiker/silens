@@ -1,5 +1,5 @@
 import Combine
-import PowerSplitCore
+import SiLensCore
 import SwiftUI
 
 struct ContentView: View {

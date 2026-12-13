@@ -1,5 +1,5 @@
 import XCTest
-@testable import PowerSplitCore
+@testable import SiLensCore
 
 final class CoreTests: XCTestCase {
     let m5 = ChipRegistry.loadAll().first { $0.id == "t8142" }!

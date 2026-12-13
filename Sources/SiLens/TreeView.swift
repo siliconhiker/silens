@@ -1,4 +1,4 @@
-import PowerSplitCore
+import SiLensCore
 import SwiftUI
 
 /// 分解树的一个格子
