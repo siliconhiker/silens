@@ -123,6 +123,20 @@ case "cpu":
     Thread.sleep(forTimeInterval: 5)
     for (k, v) in (c.sample(dt: 5) ?? [:]).sorted(by: { $0.value > $1.value }).prefix(15) { print(String(format: "%6.1f%%  %@", v, k)) }
 
+case "bench":
+    // 采样各部分各花多少 CPU 时间（毫秒 / 次）。改采集代码后用它看开销有没有变大
+    func cpuMS(_ n: Int, _ f: () -> Void) -> Double {
+        let t0 = clock()
+        for _ in 0..<n { f() }
+        return Double(clock() - t0) / Double(CLOCKS_PER_SEC) * 1000 / Double(n)
+    }
+    let keys = SMC.floatKeys(where: requireProfile().wants), g = GPUClients(), c = ProcessCPU()
+    print(String(format: "SMC 读一遍 %d 个键   %.2f ms", keys.count, cpuMS(20) { for k in keys { _ = SMC.read(k) } }))
+    print(String(format: "USB 向外供电          %.2f ms", cpuMS(20) { _ = USBOut.watts() }))
+    print(String(format: "GPU 客户端快照        %.2f ms", cpuMS(10) { _ = g.snapshot() }))
+    print(String(format: "各进程 CPU            %.2f ms", cpuMS(10) { _ = c.sample(dt: 5) }))
+    print(String(format: "屏幕亮度              %.2f ms", cpuMS(20) { _ = Brightness.get() }))
+
 case "calibrate-screen":
     // 各档的顺序是打乱的，第二遍顺序相反：机器慢慢变热、后台负载漂移带来的误差不会全压在高亮度或低亮度一头
     let profile = requireProfile(), keys = SMC.floatKeys(where: profile.wants)

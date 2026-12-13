@@ -15,7 +15,9 @@ final class Engine: ObservableObject {
     @Published var jumps: [Jump] = []
     @Published var comparison: Comparison?
     @Published var error: String?
-    @Published var menuTitle = "– W"
+    /// 菜单栏上的数单独放在一个对象里。它每 5 秒变一次；要是和别的状态放在一起，窗口里所有的视图
+    /// （包括最贵的那张图）都会跟着重算一遍，窗口关着也一样
+    let menu = MenuState()
     /// 图上显示多长时间（秒）
     @Published var window: Double = 3600 { didSet { refresh(force: true) } }
 
@@ -38,12 +40,9 @@ final class Engine: ObservableObject {
 
     func refresh(force: Bool = false) {
         guard let recorder else { return }
-        let all = recorder.rows()
-        if let last = all.last {
-            let recent = all.suffix(12).filter { $0.ts > last.ts - 30 }
-            menuTitle = String(format: "%.1f W", recent.reduce(0) { $0 + $1.total } / Double(recent.count))
-        }
+        if let w = recorder.recentTotal() { menu.title = String(format: "%.1f W", w) }
         guard force || windowVisible else { return }
+        let all = recorder.rows()
         error = recorder.error
         rows = all
         let t1 = all.last?.ts ?? Date().timeIntervalSince1970
@@ -61,6 +60,11 @@ final class Engine: ObservableObject {
     }
 
     func compare(_ j: Jump) { compare(base: (j.t - 240)...j.t, after: j.t...(j.t + 240)) }
+}
+
+@MainActor
+final class MenuState: ObservableObject {
+    @Published var title = "– W"
 }
 
 enum Palette {

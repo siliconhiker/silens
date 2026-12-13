@@ -45,6 +45,14 @@ public final class Recorder: @unchecked Sendable {
     // MARK: 读
 
     public func rows(since: Double = 0) -> [PowerRow] { lock.withLock { power.filter { $0.ts > since } } }
+    /// 最近 seconds 秒的整机平均。菜单栏用：不必为了一个数把几千行历史拷一遍
+    public func recentTotal(seconds: Double = 30) -> Double? {
+        lock.withLock {
+            guard let last = power.last else { return nil }
+            let recent = power.suffix(Int(seconds / interval) + 2).filter { $0.ts > last.ts - seconds }
+            return recent.reduce(0) { $0 + $1.total } / Double(recent.count)
+        }
+    }
     public var rails: [String: Double] { lock.withLock { latestRails } }
     public var error: String? { lock.withLock { lastError } }
 

@@ -3,7 +3,7 @@
 一个 macOS App：把 Apple Silicon 笔记本的整机功耗拆成 CPU、GPU、内存、屏幕等几块，并在功耗突然变高（或变低）时帮你找出是哪一块、哪个进程造成的。
 
 - 不需要 root，不需要装 Python 或别的依赖，一个 DMG。
-- 自己的开销：窗口开着时约占 1% 个核（2026-12-13 在 M5 上量 28 秒）。
+- 自己的开销（2026-12-13 在 M5 上各量约 30 秒）：窗口关着、只在菜单栏里记录时约占 0.55% 个核，窗口开着时约 1%。
 - 第一版只支持 **Apple M5**（平台名 `t8142`），在 MacBook Air（`Mac17,3`）上逐项核对过。
 - 别的芯片打开后会看到“还不支持这颗芯片”和这台机器的全部功率读数。怎么适配见 [docs/adapting-a-chip.md](docs/adapting-a-chip.md)。
 
@@ -12,13 +12,15 @@
 ## 安装
 
 1. 打开 `PowerSplit-<版本>.dmg`，把 PowerSplit 拖进“应用程序”。
-2. 第一次打开会被系统拦下，因为这个 App 用的是临时签名（ad-hoc），没有经过苹果公证。到“系统设置 → 隐私与安全性”，页面下方会出现 PowerSplit 被阻止的提示，点“仍要打开”。也可以在终端里去掉下载时系统打上的隔离标记：
+2. 第一次打开会被系统拦下，因为这个 App 用的是临时签名（ad-hoc），没有经过苹果公证。两种办法任选：
+   - 到“系统设置 → 隐私与安全性”，页面下方会出现 PowerSplit 被阻止的提示，点“仍要打开”。
+   - 或者在终端里去掉下载时系统打上的隔离标记，然后正常打开：
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/PowerSplit.app
 ```
 
-这一步的界面我没有在 macOS 27 上实际走一遍（本机构建出来的 App 没有隔离标记，不会被拦）。上面写的是 macOS 15 起的通行做法。
+在 macOS 27.2 上试过：带隔离标记的 App 第一次打开时系统弹出一个对话框，App 不启动；执行上面这条命令后能正常启动。“系统设置”里那条路是 macOS 15 起的通行做法，没有在 27 上点过。自己从源码构建出来的 App 没有隔离标记，不会被拦。
 
 关掉窗口后 App 留在菜单栏里继续记录（菜单栏上显示当前整机功率），从菜单栏图标可以重新打开窗口或退出。
 
@@ -136,7 +138,7 @@ swift run psprobe info
 POWERSPLIT_PLATFORM=t8103 swift run PowerSplit
 ```
 
-子命令有 `info`、`keys`、`diff`、`sample`、`gpu`、`cpu`、`calibrate-screen`，说明在 [Sources/psprobe/main.swift](Sources/psprobe/main.swift) 开头。
+子命令有 `info`、`keys`、`diff`、`sample`、`gpu`、`cpu`、`bench`、`calibrate-screen`，说明在 [Sources/psprobe/main.swift](Sources/psprobe/main.swift) 开头。
 
 ## 代码结构
 
