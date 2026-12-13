@@ -255,10 +255,9 @@ struct RailsView: View {
                     HStack(spacing: 6) {
                         Text(k).fontWeight(.medium)
                         Text(String(format: "%.3f W", v)).foregroundStyle(v >= 0.05 ? .primary : .secondary)
-                        if let b = engine.profile?.blocks.first(where: { $0.keys.contains(k) }) {
-                            // 一个模块由几路电源轨供电时（内存是三路），标成“内存 1/3”，免得看起来像有三份内存
-                            Text(b.keys.count > 1 ? "\(b.name) \((b.keys.firstIndex(of: k) ?? 0) + 1)/\(b.keys.count)" : b.name).foregroundStyle(.secondary)
-                                .help(b.note ?? "")
+                        if let (label, note) = describe(k) {
+                            Text(label).foregroundStyle(.secondary)
+                            Text(Image(systemName: "info.circle")).foregroundStyle(.tertiary).help(note)
                         }
                     }
                 }
@@ -276,6 +275,19 @@ struct RailsView: View {
         }
         .onAppear { read() }
         .onReceive(timer) { _ in read() }
+    }
+
+    /// 每个键的短名和悬停说明：模块里的电源轨（几路合成一块的标“内存 1/3”）、芯片配置里标注过的键、
+    /// 其余符合电源轨命名规律的键（还没对出归属，合在“其他部件”里）
+    private func describe(_ k: String) -> (String, String)? {
+        guard let p = engine.profile else { return nil }
+        if let b = p.blocks.first(where: { $0.keys.contains(k) }) {
+            let label = b.keys.count > 1 ? "\(b.name) \((b.keys.firstIndex(of: k) ?? 0) + 1)/\(b.keys.count)" : b.name
+            return (label, "\(b.name)（\(sourceLabel(b.source))）：" + (b.note ?? ""))
+        }
+        if let n = p.keyNotes?[k] { return (n.label, n.note) }
+        if p.isRail(k) { return ("未识别", "一路电源轨，还没对出它给谁供电。它的功率合在分解树的“其他部件”里，不会丢。适配步骤见 docs/adapting-a-chip.md") }
+        return nil
     }
 
     private func read() {

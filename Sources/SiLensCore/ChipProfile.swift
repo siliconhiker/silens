@@ -40,6 +40,14 @@ public struct ChipProfile: Codable, Sendable {
     /// USB-C 口上有设备取电时的升压损耗，按固定值估算，W
     public var usbBoostLossWatts: Double?
 
+    /// 各个 SMC 键的标注（电源轨读数页上显示）。label 是短名，note 是鼠标悬停时的说明和证据。模块（blocks）里的键不用再写
+    public var keyNotes: [String: KeyNote]?
+
+    public struct KeyNote: Codable, Sendable {
+        public var label: String
+        public var note: String
+    }
+
     public struct ACInputLoss: Codable, Sendable {
         public var freeBelowWatts: Double
         public var perWatt: Double
