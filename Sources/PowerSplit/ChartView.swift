@@ -59,7 +59,7 @@ struct ChartView: View {
             }
             .chartForegroundStyleScale(domain: names, range: engine.parts.map { Palette.color($0.id, in: engine.parts) })
             .chartYAxisLabel("W")
-            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 8)) { AxisGridLine(); AxisValueLabel(format: .dateTime.hour().minute()) } }
+            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 6)) { AxisGridLine(); AxisValueLabel(format: .dateTime.hour().minute()) } }
             .chartLegend(position: .bottom, alignment: .leading)
             .chartOverlay { proxy in
                 GeometryReader { geo in
