@@ -189,6 +189,26 @@ case "topology":
     print("逻辑核：" + k.joined(separator: " "))
     if let b = CPUTopology.busySeconds() { print(String(format: "开机以来忙碌：P 簇 %.0f 核·秒，E 簇 %.0f 核·秒", b.p, b.e)) }
 
+case "phase":
+    // 找 SiLens 读数偏高的原因：像 SiLens 一样每 5 秒醒一次（定时器有 200 ms 余量），醒来立刻读一次（r1），
+    // 查一次电池状态后再读（r2），过 300 ms 再读（r3）。每行一个 JSON，拿去和看板同一时段比
+    let keys = SMC.floatKeys { ["PP0b", "PMVC", "PSTR"].contains($0) }
+    let n = args.count > 1 ? Int(args[1]) ?? 120 : 120
+    func snap() -> [String: Double] { keys.reduce(into: [:]) { if let v = SMC.read($1) { $0[$1.name] = v } } }
+    let q = DispatchQueue(label: "phase", qos: .utility)
+    let t = DispatchSource.makeTimerSource(queue: q)
+    var left = n
+    t.schedule(deadline: .now() + 2.5, repeating: 5, leeway: .milliseconds(200))
+    t.setEventHandler {
+        let ts = Clock.wall
+        let r1 = snap(); _ = Battery.state(); let r2 = snap()
+        Thread.sleep(forTimeInterval: 0.3); let r3 = snap()
+        let o: [String: Any] = ["ts": ts, "r1": r1, "r2": r2, "r3": r3]
+        print(String(data: try! JSONSerialization.data(withJSONObject: o), encoding: .utf8)!); fflush(stdout)
+        left -= 1; if left == 0 { exit(0) }
+    }
+    t.resume()
+    dispatchMain()
 case "bench":
     // 采样各部分各花多少 CPU 时间（毫秒 / 次）。改采集代码后用它看开销有没有变大
     func cpuMS(_ n: Int, _ f: () -> Void) -> Double {

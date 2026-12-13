@@ -12,7 +12,9 @@ import Foundation
 public final class Sampler: @unchecked Sendable {
     public static let keepSeconds: Double = 6 * 3600
     public static let normalPeriod = 30.0, forensicPeriod = 5.0
-    public static let normalTick = 5.0, forensicTick = 1.0
+    // SMC 的读数大约每秒才更新一次，读到的是瞬时值。5 秒读一次时，10 分钟平均会因为抽到的瞬间不同差出 ±0.3 W（实测）；
+    // 改成 2 秒读一次（只读整机、主轨和各模块那 10 路，每次约 0.1 ms），抽样误差缩到约 0.6 倍
+    public static let normalTick = 2.0, forensicTick = 1.0
 
     public let profile: ChipProfile?
     public let machine: Machine
