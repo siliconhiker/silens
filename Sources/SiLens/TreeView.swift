@@ -43,8 +43,15 @@ extension Engine {
                 leaf("rest", "主轨其余", v(\.rest), sub: "SSD、无线、转换损耗"),
             ]),
         ]
-        if usb > 0.05 { top.append(leaf("usb", "USB-C 供电", usb)) }
-        top.append(leaf("off", "其他", v(\.off), sub: src == 0 ? "不走主电源轨的部分，主要是屏幕" : "主要是屏幕，加上电源适配器那一级的转换损耗"))
+        // 主轨之外：USB-C 向外供电（实测）、两份估算的损耗、剩下的“其他”（主要是屏幕）
+        var outside: [TreeNode] = []
+        if usb > 0.05 { outside.append(leaf("usb", "USB-C 供电", usb)) }
+        let usbLoss = v { $0.usbLoss ?? 0 }, acLoss = v { $0.acLoss ?? 0 }
+        if usbLoss > 0.01 { outside.append(leaf("usb_loss", "升压损耗", usbLoss, sub: "给外设升压，按固定值估算")) }
+        if acLoss > 0.01 { outside.append(leaf("ac_loss", "输入损耗", acLoss, sub: "接电源时输入端的转换，按整机功率估算")) }
+        outside.append(leaf("off", "其他", v(\.off), sub: src == 2 ? "主要是屏幕；正在充电时还含没拆出来的输入损耗" : "不走主电源轨的部分，主要是屏幕"))
+        top.append(TreeNode(id: "outside", name: "主轨之外", watts: outside.reduce(0) { $0 + $1.watts }, source: "diff",
+                            sub: "屏幕、USB-C 供电、转换损耗", help: "整机 − 主电源轨", kids: outside))
         return TreeNode(id: "total", name: "整机", watts: v(\.total), source: "measured", sub: srcLabel(src),
                         help: profile.notes.total, kids: top)
     }

@@ -22,6 +22,18 @@ public struct Breakdown: Sendable, Equatable {
     public var railsOther: Double
     public var rest: Double
 
+    /// 主轨之外的两份估算损耗：接电源（不在充电）时的输入端转换损耗、USB-C 口上有设备时的升压损耗。
+    /// 都没有传感器，按芯片配置里的经验值估算；两者合计不超过“整机 − 主轨 − USB”本身。返回（升压损耗，输入损耗）
+    public static func lossEstimates(total: Double, off: Double, usb: Double, src: Int, profile: ChipProfile) -> (usb: Double, ac: Double) {
+        var ac = 0.0, boost = 0.0
+        if src == 1, let l = profile.acInputLoss { ac = max(0, l.perWatt * (total - l.freeBelowWatts)) }
+        if usb > 0.05, let b = profile.usbBoostLossWatts { boost = b }
+        let sum = ac + boost
+        guard sum > 0 else { return (0, 0) }
+        let scale = min(1, max(0, off) / sum)
+        return (boost * scale, ac * scale)
+    }
+
     public static func split(smc: [String: Double], usb usbOut: Double, profile: ChipProfile) -> Breakdown? {
         guard let main = smc[profile.keys.main],
               let total = profile.keys.total.lazy.compactMap({ smc[$0] }).first else { return nil }
@@ -51,6 +63,8 @@ public struct Part: Identifiable, Sendable, Hashable {
             Part(id: "rails_other", name: "其他有读数的部件", source: "measured", note: "有读数、但还没对出归属的电源轨之和"),
             Part(id: "rest", name: "主轨其余", source: "diff", note: p.notes.rest),
             Part(id: "usb", name: "USB-C 向外供电", source: "measured", note: "电池管理芯片报的各口输出功率"),
+            Part(id: "usb_loss", name: "USB-C 升压损耗", source: "estimate", note: "口上有设备取电时给外设升压的损耗，没有读数，按固定值估算"),
+            Part(id: "ac_loss", name: "电源输入损耗", source: "estimate", note: "接电源时整机是在适配器输入一侧量的，多了一级输入端转换。没有读数，按整机功率估算；正在充电时没测过，不拆"),
             Part(id: "off", name: "其他", source: "diff", note: p.notes.off),
         ]
     }
@@ -77,6 +91,9 @@ public struct PowerRow: Codable, Sendable {
     /// 分摊里记到“系统和读不到的进程”和“空闲底数”的功率
     public var sysW: Double
     public var idleW: Double
+    /// 从“其他”里拆出来的两份估算损耗（off 已经扣掉了它们）
+    public var usbLoss: Double?
+    public var acLoss: Double?
 
     public var ac: Bool { src != 0 }
     public var start: Double { ts - dt }
@@ -90,7 +107,7 @@ public struct PowerRow: Codable, Sendable {
     }
 
     /// 按 Part.all 的顺序取各块
-    public func parts() -> [Double] { blocks + [railsOther, rest, usb, off] }
+    public func parts() -> [Double] { blocks + [railsOther, rest, usb, usbLoss ?? 0, acLoss ?? 0, off] }
 }
 
 extension Array where Element == PowerRow {

@@ -157,6 +157,7 @@ enum Palette {
     private static let fixed: [String: Color] = [
         "rails_other": Color(red: 0.60, green: 0.56, blue: 0.50), "rest": Color(red: 0.62, green: 0.66, blue: 0.72),
         "usb": Color(red: 0.45, green: 0.72, blue: 0.86), "off": Color(red: 0.27, green: 0.52, blue: 0.85),
+        "usb_loss": Color(red: 0.62, green: 0.80, blue: 0.90), "ac_loss": Color(red: 0.55, green: 0.66, blue: 0.88),
     ]
 
     static func color(_ id: String, in parts: [Part]) -> Color {
@@ -166,7 +167,7 @@ enum Palette {
     }
 }
 
-func sourceLabel(_ s: String) -> String { ["measured": "实测", "inferred": "推断", "diff": "差值"][s] ?? s }
+func sourceLabel(_ s: String) -> String { ["measured": "实测", "inferred": "推断", "diff": "差值", "estimate": "估算"][s] ?? s }
 func srcLabel(_ src: Int) -> String { ["用电池", "接电源、不在充电", "正在充电"][max(0, min(2, src))] }
 
 private let hmFormatter: DateFormatter = {

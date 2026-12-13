@@ -220,7 +220,7 @@ struct BreakdownDetail: View {
     private var footnote: some View {
         let recent = engine.recent, wt = max(1e-9, recent.reduce(0) { $0 + $1.dt })
         let off = recent.reduce(0) { $0 + $1.off * $1.dt } / wt
-        var s = "格子的宽度是占整机的比例，取最近 30 秒的平均。实测 = 有传感器直接量；推断 = 读数是实测，归属是按负载对出来的；差值 = 两个实测相减。"
+        var s = "格子的宽度是占整机的比例，取最近 30 秒的平均。实测 = 有传感器直接量；推断 = 读数是实测，归属是按负载对出来的；差值 = 两个实测相减；估算 = 没有读数，按经验值算的。"
         if let last = recent.last {
             if let b = last.bright, let exp = engine.recorder.screenModel.value(brightness: b) {
                 s += String(format: "现在亮度 %.0f%%，按%@屏幕这一块应为 %.2f W，“其他”实际 %.2f W。", b * 100,
@@ -228,8 +228,8 @@ struct BreakdownDetail: View {
             } else if let b = last.bright {
                 s += String(format: "现在亮度 %.0f%%。这个亮度还没有屏幕曲线（标定或者本机用电池时自学），“其他”里屏幕占多少拆不出来。", b * 100)
             }
-            if last.src == 1 { s += "接着电源时“其他”里还有电源适配器那一级的转换损耗，整机每多 1 W 约多 0.07 W。" }
-            if last.src == 2 { s += "正在充电：“其他”里的转换损耗更大，比屏幕本身多 2 W 左右也正常。想看屏幕占多少，用电池时看。" }
+            if last.src == 1 { s += "接着电源：输入端的转换损耗按整机功率估算，单独拆成“输入损耗”一格，已经从“其他”里扣掉。" }
+            if last.src == 2 { s += "正在充电：这种情况下的输入损耗没测过，没有拆，“其他”会偏大，比屏幕本身多 2 W 左右也正常。想看屏幕占多少，用电池时看。" }
         }
         return Text(s).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }

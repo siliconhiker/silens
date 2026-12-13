@@ -268,6 +268,7 @@ public final class Sampler: @unchecked Sendable {
             b = Breakdown(total: total, main: 0, off: 0, usb: usb, ac: src != 0, blocks: [], railsOther: 0, rest: 0)
         }
 
+        var lossUSB = 0.0, lossAC = 0.0
         // 分摊
         var apps: [AppKey: Apportion.AppShare] = [:]
         var sysW = 0.0, idleW = 0.0
@@ -313,8 +314,14 @@ public final class Sampler: @unchecked Sendable {
         let records = apps.filter { $0.value.totalW >= 0.01 }.map {
             AppRecord(key: $0.key.id, name: names[$0.key]?.name ?? $0.key.id, state: state($0.key).rawValue, cpuW: $0.value.cpuW, gpuW: $0.value.gpuW)
         }.sorted { $0.totalW > $1.totalW }
-        let row = PowerRow(ts: wall, dt: dt, b: b, src: src, bright: bright, forensic: forensic, builtinOn: builtinOn, externalOn: externalOn,
+        if let profile {
+            let loss = Breakdown.lossEstimates(total: b.total, off: b.off, usb: b.usb, src: src, profile: profile)
+            b.off -= loss.usb + loss.ac
+            lossUSB = loss.usb; lossAC = loss.ac
+        }
+        var row = PowerRow(ts: wall, dt: dt, b: b, src: src, bright: bright, forensic: forensic, builtinOn: builtinOn, externalOn: externalOn,
                            attended: snap.attended, apps: Array(records.prefix(40)), sysW: sysW, idleW: idleW)
+        if profile != nil { row.usbLoss = lossUSB; row.acLoss = lossAC }
 
         accumulate(row: row, apps: apps, names: names, procs: procDeltas ?? [], gpu: gpuDeltas ?? [], state: state, mode: mode)
         if !forensic, src == 0, !externalOn, usb < 0.05, profile != nil {

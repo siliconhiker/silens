@@ -35,6 +35,15 @@ public struct ChipProfile: Codable, Sendable {
     public var glassSavingRatio: Double?
     /// 电池的标称电压，按机型存，V。系统不报这个数，用来把 mAh 换成 Wh
     public var batteryNominalVolts: [String: Double]?
+    /// 接电源（不在充电）时整机读数里多出的输入端转换损耗：整机低于 freeBelowWatts 时忽略，之后每多 1 W 多 perWatt W。估算
+    public var acInputLoss: ACInputLoss?
+    /// USB-C 口上有设备取电时的升压损耗，按固定值估算，W
+    public var usbBoostLossWatts: Double?
+
+    public struct ACInputLoss: Codable, Sendable {
+        public var freeBelowWatts: Double
+        public var perWatt: Double
+    }
 
     public struct Keys: Codable, Sendable {
         /// 整机功率，按顺序取第一个读得到的

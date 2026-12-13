@@ -36,6 +36,18 @@ final class BreakdownTests: XCTestCase {
         XCTAssertEqual(Breakdown.split(smc: s, usb: 0, profile: m5)?.total, 6.026)
     }
 
+    func testLossEstimates() {
+        // 接电源 20 W：输入损耗 0.07 × (20 − 6) = 0.98 W；USB 有设备：升压损耗 0.55 W
+        let a = Breakdown.lossEstimates(total: 20, off: 4, usb: 1.0, src: 1, profile: m5)
+        XCTAssertEqual(a.ac, 0.98, accuracy: 1e-9); XCTAssertEqual(a.usb, 0.55, accuracy: 1e-9)
+        // 用电池、没接设备：都是 0；正在充电：输入损耗不拆
+        XCTAssertEqual(Breakdown.lossEstimates(total: 20, off: 4, usb: 0, src: 0, profile: m5).ac, 0)
+        XCTAssertEqual(Breakdown.lossEstimates(total: 20, off: 4, usb: 0, src: 2, profile: m5).ac, 0)
+        // 合计不超过“其他”本身
+        let c = Breakdown.lossEstimates(total: 30, off: 1, usb: 1.0, src: 1, profile: m5)
+        XCTAssertEqual(c.ac + c.usb, 1, accuracy: 1e-9)
+    }
+
     func testProfileFields() {
         XCTAssertTrue(m5.isRail("PP0b")); XCTAssertFalse(m5.isRail("PPBR")); XCTAssertFalse(m5.isRail("PP0bx"))
         XCTAssertEqual(m5.blockIndices(.cpuP), [0]); XCTAssertEqual(m5.blockIndices(.cpuShared), [2]); XCTAssertEqual(m5.blockIndices(.gpu), [3])
