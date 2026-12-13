@@ -24,7 +24,7 @@ final class Engine: ObservableObject {
     @Published var rankBlocks: [String: Double] = [:]
     @Published var rankHours = 24 { didSet { refreshRanking() } }
     /// 结论页平均功耗的时间窗（秒）
-    @Published var avgWindow: Double = 7 * 86_400 { didSet { refreshAverage() } }
+    @Published var avgWindow: Double = 3600 { didSet { refreshAverage() } }
     @Published var average: Average?
 
     struct Average {
