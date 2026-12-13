@@ -31,6 +31,7 @@ public final class Sampler: @unchecked Sendable {
     private lazy var procs = ProcessSampler(resolver: resolver)
     private lazy var gpu = GPUClients(resolver: resolver)
     private var keys: [SMC.Key] = []
+    private var frequent: [Bool] = []
 
     // 当前周期
     private var periodStart = Clock.uptime
@@ -115,6 +116,10 @@ public final class Sampler: @unchecked Sendable {
         let wanted: (String) -> Bool = profile?.wants ?? { $0 == "PSTR" }
         queue.async { [self] in
             keys = SMC.floatKeys(where: wanted)
+            // 每次都读的：整机、主轨、各模块的电源轨（分解和取证要用，变化快）。其余二十几路小电源轨又小又稳，
+            // 每个周期结束时读一次就够。读 SMC 要等它应答，读一个键约 0.5 毫秒，少读一半能省下大半采样开销
+            let hot = Set((profile?.keys.total ?? ["PSTR"]) + [profile?.keys.main].compactMap { $0 } + (profile?.blocks.flatMap(\.keys) ?? []))
+            frequent = keys.map { hot.contains($0.name) }
             sums = Array(repeating: 0, count: keys.count)
             counts = Array(repeating: 0, count: keys.count)
             if keys.isEmpty && profile != nil { setError("读不到 SMC 的功率键。App 开了沙盒，或者这台机器的 SMC 不认识这些键") }
@@ -227,8 +232,13 @@ public final class Sampler: @unchecked Sendable {
         let src = Battery.state()?.source.rawValue ?? 1
         if let p = periodSrc, p != src { endPeriod(); periodSrc = src; return }
         periodSrc = src
-        for (i, k) in keys.enumerated() { if let v = SMC.read(k) { sums[i] += v; counts[i] += 1 } }
+        for (i, k) in keys.enumerated() where frequent[i] { if let v = SMC.read(k) { sums[i] += v; counts[i] += 1 } }
         usbSum += Battery.usbOutWatts(); usbN += 1
+    }
+
+    /// 周期结束时读一次不常变的那些键
+    private func readSlowSMC() {
+        for (i, k) in keys.enumerated() where !frequent[i] { if let v = SMC.read(k) { sums[i] += v; counts[i] += 1 } }
     }
 
     private func endPeriod() {
@@ -238,6 +248,7 @@ public final class Sampler: @unchecked Sendable {
         if Clock.slept - periodSlept > 5 { resetPeriod(dropBaselines: true); return }
         guard dt >= 1 else { return }
         if counts.allSatisfy({ $0 == 0 }) { readSMC() }
+        readSlowSMC()
         var smc: [String: Double] = [:]
         for (i, k) in keys.enumerated() where counts[i] > 0 { smc[k.name] = sums[i] / Double(counts[i]) }
         let usb = usbN > 0 ? usbSum / Double(usbN) : 0

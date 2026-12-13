@@ -83,8 +83,9 @@ case "watch":
     guard let b = ru() else { fail("pid \(pid) 已经退出") }
     let cpu = Clock.seconds(ticks: (b.ri_user_time + b.ri_system_time) - (a.ri_user_time + a.ri_system_time))
     let pcpu = Clock.seconds(ticks: (b.ri_user_ptime + b.ri_system_ptime) - (a.ri_user_ptime + a.ri_system_ptime))
-    print(String(format: "%.0f 秒里：CPU %.3f%% 个核（%.2f 秒），其中 P 核 %.0f%%；空闲唤醒 %.2f 次/秒，中断唤醒 %.2f 次/秒；磁盘写入 %.1f KB",
-                 secs, cpu / secs * 100, cpu, cpu > 0 ? pcpu / cpu * 100 : 0, Double(b.ri_pkg_idle_wkups - a.ri_pkg_idle_wkups) / secs,
+    let mw = Double(b.ri_energy_nj - a.ri_energy_nj) / 1e9 / secs * 1000
+    print(String(format: "%.0f 秒里：内核估算的 CPU 功耗 %.1f mW（M5 上内核的数比实测高约 1.6 倍）；CPU %.3f%% 个核（%.2f 秒），其中 P 核 %.0f%%；空闲唤醒 %.2f 次/秒，中断唤醒 %.2f 次/秒；磁盘写入 %.1f KB",
+                 secs, mw, cpu / secs * 100, cpu, cpu > 0 ? pcpu / cpu * 100 : 0, Double(b.ri_pkg_idle_wkups - a.ri_pkg_idle_wkups) / secs,
                  Double(b.ri_interrupt_wkups - a.ri_interrupt_wkups) / secs, Double(b.ri_diskio_byteswritten - a.ri_diskio_byteswritten) / 1024))
 
 case "fill-history":
