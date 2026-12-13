@@ -138,10 +138,10 @@
   "conversionLossRatio": 0.39,
   "gpuPeakWatts": 14.3,
   "idleBaselines": {
-    "cpu_p": 0.05,
-    "cpu_e": 0.1,
-    "sram": 0.01,
-    "gpu": 0.8
+    "cpu_p": 0.03,
+    "cpu_e": 0.04,
+    "sram": 0.012,
+    "gpu": 0.01
   },
   "batteryNominalVolts": {
     "Mac17,3": 11.62

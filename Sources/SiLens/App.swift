@@ -30,7 +30,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if engine.profile != nil { ContentView() } else { UnsupportedView() }
+            ContentView()
         }
         .onAppear {
             delegate.engine = engine
@@ -48,7 +48,8 @@ struct MenuLabel: View {
     var body: some View {
         HStack(spacing: 4) {
             if let icon = Self.icon { Image(nsImage: icon) }
-            if supported { Text(state.title).monospacedDigit() }
+            Text(state.title).monospacedDigit()
+            if state.dot { Text("●").font(.system(size: 7)).foregroundStyle(.orange) }
         }
     }
 
@@ -91,6 +92,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { engine?.recorder?.stop() }
+        MainActor.assumeIsolated { engine?.recorder.stop() }
     }
 }

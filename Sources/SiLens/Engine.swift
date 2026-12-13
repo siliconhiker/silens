@@ -2,69 +2,147 @@ import AppKit
 import SiLensCore
 import SwiftUI
 
-/// 界面和后台采样之间的一层。采样一直在跑；界面只在窗口看得见的时候才跟着刷新，
+/// 界面和后台采样之间的一层。采样一直在跑；界面只在窗口看得见（没被遮住、没最小化）的时候才跟着刷新，
 /// 免得这个工具自己画图用掉的 CPU / GPU 混进它要量的功耗里
 @MainActor
 final class Engine: ObservableObject {
     let machine = Machine.current
     let profile: ChipProfile?
-    let recorder: Sampler?
+    let store: Store?
+    let recorder: Sampler
     let parts: [Part]
 
     @Published var rows: [PowerRow] = []
+    @Published var chart: [ChartBucket] = []
     @Published var jumps: [Jump] = []
     @Published var comparison: Comparison?
     @Published var error: String?
-    /// 菜单栏上的数单独放在一个对象里。它每 5 秒变一次；要是和别的状态放在一起，窗口里所有的视图
-    /// （包括最贵的那张图）都会跟着重算一遍，窗口关着也一样
+    @Published var findings: [Finding] = []
+    @Published var avgBatteryWatts: Double?
+    @Published var fullWh: Double?
+    @Published var ranking: [Store.RankRow] = []
+    @Published var rankBlocks: [String: Double] = [:]
+    @Published var rankHours = 24 { didSet { refreshRanking() } }
+    /// 菜单栏上的数单独放在一个对象里，免得它每次变化都让窗口里所有视图重算
     let menu = MenuState()
     /// 图上显示多长时间（秒）
     @Published var window: Double = 3600 { didSet { refresh(force: true) } }
 
     private var activity: NSObjectProtocol?
+    private var lastFindings = 0.0
+    private var seenFindings: Set<String> = []
+
+    var basicMode: Bool { profile == nil }
 
     init() {
         profile = ChipRegistry.profile(for: Machine.current)
         parts = profile.map(Part.all) ?? []
-        guard let profile else { recorder = nil; return }
-        let rec = Sampler(profile: profile, store: try? Store(dir: Sampler.defaultDirectory))
-        recorder = rec
-        rec.onUpdate = { [weak self] in Task { @MainActor in self?.refresh() } }
-        rec.start()
-        // 窗口关着时系统会让 App “打盹”，定时器被拉长到几十秒一次，历史就断了
-        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep], reason: "持续记录功耗")
+        store = try? Store(dir: Sampler.defaultDirectory)
+        recorder = Sampler(profile: profile, store: store)
+        recorder.onUpdate = { [weak self] in Task { @MainActor in self?.refresh() } }
+        recorder.start()
+        // 窗口关着时系统会让 App“打盹”，定时器被拉长到几十秒一次。这个声明不提高优先级，只是不让定时器被拉长
+        activity = ProcessInfo.processInfo.beginActivity(options: [.background], reason: "持续记录功耗")
         refresh(force: true)
     }
 
-    var windowVisible: Bool { NSApp?.windows.contains { $0.isVisible && $0.canBecomeMain && !$0.isMiniaturized } ?? false }
-
-    func refresh(force: Bool = false) {
-        guard let recorder else { return }
-        if let w = recorder.recentTotal() { menu.title = String(format: "%.1f W", w) }
-        guard force || windowVisible else { return }
-        let all = recorder.rows()
-        error = recorder.error
-        rows = all
-        let t1 = all.last?.ts ?? Date().timeIntervalSince1970
-        jumps = Attribution.jumps(all, since: t1 - window)
+    var windowVisible: Bool {
+        NSApp?.windows.contains { $0.isVisible && $0.canBecomeMain && !$0.isMiniaturized && $0.occlusionState.contains(.visible) } ?? false
     }
 
-    /// “现在”：最近 30 秒的平均。单个 5 秒的点跳得太厉害
+    func refresh(force: Bool = false) {
+        if let w = recorder.recentTotal() {
+            let t = String(format: "%.1f W", w)
+            if menu.title != t { menu.title = t }
+        }
+        let now = Clock.wall
+        if force || now - lastFindings > 60 { refreshFindings() }
+        guard force || windowVisible else { return }
+        error = recorder.error
+        rows = recorder.rows()
+        chart = ChartBucket.make(rows: rows, window: window, parts: parts.count)
+        let t1 = rows.last?.ts ?? now
+        jumps = Attribution.jumps(rows, since: t1 - window)
+        if force { refreshRanking() }
+    }
+
+    func refreshFindings() {
+        lastFindings = Clock.wall
+        guard let store else { return }
+        let b = Battery.state()
+        let volts = profile?.batteryNominalVolts?[machine.model] ?? b?.volts
+        let full = b?.rawMax.flatMap { m in volts.map { m * $0 / 1000 } }
+        let x = store.findingInputs(now: Clock.wall, profile: profile, model: machine.model, screen: recorder.screenModel, fullWh: full)
+        findings = Findings.evaluate(x)
+        avgBatteryWatts = x.avgBatteryWatts
+        fullWh = full
+        let unseen = !Set(findings.map(\.id)).isSubset(of: seenFindings)
+        if menu.dot != unseen { menu.dot = unseen }
+    }
+
+    func markFindingsSeen() {
+        seenFindings.formUnion(findings.map(\.id))
+        if menu.dot { menu.dot = false }
+    }
+
+    func refreshRanking() {
+        guard let store else { return }
+        ranking = store.ranking(hours: rankHours, now: Clock.wall, mode: basicMode ? 1 : 0)
+        rankBlocks = store.blockEnergy(hours: rankHours, now: Clock.wall)
+    }
+
+    func ignore(_ f: Finding, days: Double?) {
+        store?.setIgnore(app: f.ignoreKey, until: days.map { Clock.wall + $0 * 86_400 } ?? .greatestFiniteMagnitude)
+        refreshFindings()
+    }
+
+    func clearHistory() {
+        store?.clearAll()
+        refresh(force: true)
+    }
+
+    /// “现在”：最近 30 秒（至少一行）的数据
     var recent: [PowerRow] {
         guard let last = rows.last else { return [] }
-        return rows.suffix(12).filter { $0.ts > last.ts - 30 }
+        return rows.suffix(8).filter { $0.ts > last.ts - max(30, last.dt) - 0.5 }
     }
 
     func compare(base: ClosedRange<Double>, after: ClosedRange<Double>) {
-        comparison = recorder?.compare(base: base, after: after)
+        comparison = recorder.compare(base: base, after: after)
     }
 
     func compare(_ j: Jump) { compare(base: (j.t - 240)...j.t, after: j.t...(j.t + 240)) }
 }
 
+/// 堆叠图的一格。时间窗切成最多 300 格，每格按时长加权平均；没有数据的格子（机器在睡眠）画成 0
+struct ChartBucket {
+    var ts: Double
+    var total: Double
+    var parts: [Double]
+
+    static func make(rows: [PowerRow], window: Double, parts n: Int) -> [ChartBucket] {
+        guard let last = rows.last, let first = rows.first else { return [] }
+        let t1 = last.ts, t0 = max(t1 - window, min(t1 - 300, first.start))
+        let cells = min(300, max(1, Int(((t1 - t0) / 45).rounded()))), w = (t1 - t0) / Double(cells)
+        var sum = [[Double]](repeating: [Double](repeating: 0, count: n + 1), count: cells), wt = [Double](repeating: 0, count: cells)
+        for r in rows where r.ts > t0 {
+            let i = min(cells - 1, Int((r.ts - t0) / w))
+            wt[i] += r.dt
+            sum[i][0] += r.total * r.dt
+            for (k, v) in r.parts().enumerated() where k < n { sum[i][k + 1] += max(0, v) * r.dt }
+        }
+        return (0..<cells).map { i in
+            let c = max(wt[i], 1e-9)
+            return ChartBucket(ts: t0 + (Double(i) + 0.5) * w, total: sum[i][0] / c, parts: sum[i].dropFirst().map { $0 / c })
+        }
+    }
+}
+
 @MainActor
 final class MenuState: ObservableObject {
     @Published var title = "– W"
+    /// 有没看过的发现
+    @Published var dot = false
 }
 
 enum Palette {
@@ -87,9 +165,12 @@ enum Palette {
 }
 
 func sourceLabel(_ s: String) -> String { ["measured": "实测", "inferred": "推断", "diff": "差值"][s] ?? s }
+func srcLabel(_ src: Int) -> String { ["用电池", "接电源、不在充电", "正在充电"][max(0, min(2, src))] }
 
-func hm(_ t: Double) -> String {
+private let hmFormatter: DateFormatter = {
     let f = DateFormatter()
     f.dateFormat = "HH:mm"
-    return f.string(from: Date(timeIntervalSince1970: t))
-}
+    return f
+}()
+
+func hm(_ t: Double) -> String { hmFormatter.string(from: Date(timeIntervalSince1970: t)) }

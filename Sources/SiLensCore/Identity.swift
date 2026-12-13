@@ -49,11 +49,16 @@ public final class IdentityResolver: @unchecked Sendable {
         return proc_pidpath(pid, &buf, 4096) > 0 ? String(cString: buf) : ""
     }
 
+    /// 父进程、所属用户、启动时刻。完整信息只有自己用户的进程读得到；别的用户（WindowServer 是 _windowserver）
+    /// 只能读到简短信息，这时启动时刻记为 0（只影响 pid 复用时的缓存区分）
     public static func bsd(_ pid: Int32) -> (ppid: Int32, uid: uid_t, start: UInt64)? {
         var info = proc_bsdinfo()
-        let n = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size))
-        guard n == MemoryLayout<proc_bsdinfo>.size else { return nil }
-        return (Int32(info.pbi_ppid), info.pbi_uid, info.pbi_start_tvsec &* 1_000_000 &+ info.pbi_start_tvusec)
+        if proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size)) == MemoryLayout<proc_bsdinfo>.size {
+            return (Int32(info.pbi_ppid), info.pbi_uid, info.pbi_start_tvsec &* 1_000_000 &+ info.pbi_start_tvusec)
+        }
+        var s = proc_bsdshortinfo()
+        guard proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &s, Int32(MemoryLayout<proc_bsdshortinfo>.size)) == MemoryLayout<proc_bsdshortinfo>.size else { return nil }
+        return (Int32(s.pbsi_ppid), s.pbsi_uid, 0)
     }
 
     /// 路径里最外层的 .app：这样 Chrome Helper、各种 XPC 服务都并回主 App

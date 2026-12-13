@@ -40,12 +40,12 @@ struct AttributionView: View {
             if c.total != nil {
                 HStack(alignment: .top, spacing: 22) {
                     table("功耗分解的各块（W）", c.parts.map { ($0, Palette.color($0.id, in: engine.parts) as Color?) }, unit: "", digits: 2, comparable: true, empty: "")
-                    table("GPU 时间（进程）", c.gpu.items.prefix(8).map { ($0, nil) }, unit: "%", digits: 1, comparable: c.gpu.comparable,
+                    table("GPU（App，W）", c.gpu.items.prefix(8).map { ($0, nil) }, unit: "", digits: 2, comparable: c.gpu.comparable,
                           empty: c.gpu.n.base + c.gpu.n.after == 0 ? "两段都没有逐进程记录" : "两段都没有明显占用")
-                    table("CPU（App）", c.cpu.items.prefix(8).map { ($0, nil) }, unit: "%", digits: 1, comparable: c.cpu.comparable,
+                    table("CPU（App，W）", c.cpu.items.prefix(8).map { ($0, nil) }, unit: "", digits: 2, comparable: c.cpu.comparable,
                           empty: c.cpu.n.base + c.cpu.n.after == 0 ? "两段都没有逐进程记录" : "两段都没有明显占用")
                 }
-                Text("各块是两段各自的平均功率。“主轨其余”里有降压转换的损耗，SoC 里哪块一涨它也跟着涨。GPU 时间是 GPU 在为这个进程干活的时间占比，不是功率：GPU 在低频下干同样的活，时间会更长。CPU 的 100% 等于跑满一个核；“未归到 App”是系统进程等读不到的部分。")
+                Text("各块和各 App 都是两段各自按时长加权的平均功率。App 的瓦数是把 CPU、GPU 那几路电源轨的实测按内核记的能量（CPU）或 GPU 时间（GPU）分下去的估算，不含降压转换损耗；读不到的进程（root、别的用户）和空闲底数不分给任何 App。“主轨其余”里有降压转换的损耗，SoC 里哪块一涨它也跟着涨。")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }

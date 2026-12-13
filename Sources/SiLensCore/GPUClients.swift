@@ -63,7 +63,7 @@ public final class GPUClients {
             guard r.ns > before else { continue }
             guard let b = IdentityResolver.bsd(r.pid) else { continue }
             let id = resolver.resolve(pid: r.pid, start: b.start)
-            out.append(GPUDelta(identity: id, seconds: Double(r.ns - before) / 1e9, otherUser: b.uid != myUID && id.key != .windowServer && b.uid != 0 && id.key.isBundle))
+            out.append(GPUDelta(identity: id, seconds: Double(r.ns - before) / 1e9, otherUser: b.uid != myUID && b.uid >= 500 && id.key != .windowServer))
         }
         return out
     }

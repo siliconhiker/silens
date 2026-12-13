@@ -19,8 +19,8 @@ extension Engine {
     /// 和 Breakdown 文档里那棵树一一对应。叶子的颜色和下面的堆叠图一致
     func tree() -> TreeNode? {
         guard let profile, !recent.isEmpty else { return nil }
-        let n = Double(recent.count)
-        func v(_ f: (PowerRow) -> Double) -> Double { max(0, recent.reduce(0) { $0 + f($1) } / n) }
+        let wt = recent.reduce(0) { $0 + $1.dt }
+        func v(_ f: (PowerRow) -> Double) -> Double { max(0, recent.reduce(0) { $0 + f($1) * $1.dt } / max(wt, 1e-9)) }
         func leaf(_ id: String, _ name: String, _ w: Double, sub: String? = nil) -> TreeNode {
             let p = parts.first { $0.id == id }
             return TreeNode(id: id, name: name, watts: w, source: p?.source, sub: sub, help: p?.note, color: Palette.color(id, in: parts))
@@ -35,7 +35,7 @@ extension Engine {
             } else { measured.append(node) }
         }
         measured.append(leaf("rails_other", "其他部件", v(\.railsOther)))
-        let ac = recent.last?.ac ?? false, usb = v(\.usb)
+        let src = recent.last?.src ?? 0, usb = v(\.usb)
         var top = [
             TreeNode(id: "main", name: "主电源轨", watts: v(\.main), source: "measured", sub: "SoC、内存、SSD、无线", help: "\(profile.keys.main)：SoC、内存、SSD、无线都从这一路取电", kids: [
                 TreeNode(id: "measured", name: "有单独读数的部件", watts: measured.reduce(0) { $0 + $1.watts }, source: "measured", sub: "CPU、GPU、内存……",
@@ -44,8 +44,8 @@ extension Engine {
             ]),
         ]
         if usb > 0.05 { top.append(leaf("usb", "USB-C 供电", usb)) }
-        top.append(leaf("off", "其他", v(\.off), sub: "不走主电源轨的部分，主要是屏幕"))
-        return TreeNode(id: "total", name: "整机", watts: v(\.total), source: "measured", sub: ac ? "接着电源" : "用电池",
+        top.append(leaf("off", "其他", v(\.off), sub: src == 0 ? "不走主电源轨的部分，主要是屏幕" : "主要是屏幕，加上电源适配器那一级的转换损耗"))
+        return TreeNode(id: "total", name: "整机", watts: v(\.total), source: "measured", sub: srcLabel(src),
                         help: profile.notes.total, kids: top)
     }
 }
