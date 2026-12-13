@@ -33,7 +33,15 @@ SiLens 里和芯片有关的知识全部在一份 JSON 里（`Sources/SiLensCore
 | `notes.rest` | “主轨其余”里有什么 | 第 5、6 步的结论 |
 | `notes.off` | “其他”里有什么 | 第 4、6 步的结论 |
 | `notes.total` | 整机读数的精度 | 第 3 步的结论 |
-| `screen` | 屏幕标定，按机型存 | 第 7 步 |
+| `blocks[].role` | 分摊到 App 时这一路按什么分：`cpu_p`（按各进程在 P 核上的内核能量）、`cpu_e`、`cpu_shared`（CPU 缓存这类两簇共用的，按 P、E 两路已分到的比例）、`gpu`（按 GPU 时间）。不填就不分到 App | 第 5 步 |
+| `screen` | 屏幕标定，按机型存；可以加 `screenOffWatts`（关掉显示器、系统没睡时“其他”的功率） | 第 7 步。不写也行：App 会用电池时从历史里自学这条曲线 |
+| `idleBaselines` | 各模块（按 block id）真正空闲时的功率初值，W。App 会从历史里自学，样本不够 15 分钟时用这个 | 第 6 步：没有负载、GPU 客户端合计不到 1% 时读各路的低分位 |
+| `gpuPeakWatts` | GPU 那一路满载时的功率，W。分摊时给每个 GPU 客户端封顶 | 第 5 步的 GPU 负载 |
+| `conversionLossRatio` | 有读数的各路每多 1 W，“主轨其余”约多出多少瓦（降压转换损耗）。只在换算“能多用多久”时用 | 第 6 步：拟合“主轨其余 ≈ 截距 + 系数 × 各路之和” |
+| `glassSavingRatio` | 把 Liquid Glass 调到最不透明后，WindowServer 的 GPU 功率下降的比例。不写就只报耗电、不报能省多少 | 可选实验，见第 6 步 |
+| `batteryNominalVolts` | 电池标称电压，按机型存，V。系统不报这个数，用来把 mAh 换成 Wh | 机型规格页上的电池 Wh ÷ `siprobe export` 里的设计容量（mAh） × 1000 |
+
+没有芯片配置的机器会进“基础模式”：能看整机功耗（`PSTR`，读不到时只在用电池时用电池的电压 × 电流）、按内核估算的排行（不含 GPU，只用来排先后）和睡眠耗电。上面的配置写好之后就是完整模式。
 
 `blocks` 的顺序就是堆叠图从下往上的顺序。没有列进 `blocks` 的电源轨不会丢，它们合在“其他部件”里；所以先只对出把握大的几路，以后再补，分解的总和始终等于整机。
 
@@ -44,6 +52,10 @@ SiLens 里和芯片有关的知识全部在一份 JSON 里（`Sources/SiLensCore
 主轨其余   = 主轨 − 所有电源轨之和
 其他部件   = 没列进 blocks 的电源轨之和
 ```
+
+## 让编程 Agent 来做
+
+[agent-prompt-adapt-chip.md](agent-prompt-adapt-chip.md) 是一份可以整段交给编程 Agent（Claude Code、Codex 之类）的提示词：它按下面的步骤调用 `siprobe` 做实验、在需要你配合时停下来叫你、把结果写成配置文件并验证。你只需要在它提示时拔电源、调亮度。
 
 ## 实验前的准备
 

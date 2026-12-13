@@ -7,7 +7,11 @@
 //                                     就能看出哪一路电源轨跟着这个负载走。给了命令就在第二段开始前启动它（-n 4 就同时启动 4 份）、量完杀掉；
 //                                     不给就自己在提示出现时手动加负载
 //   siprobe sample [次数]             按芯片配置分解，每 5 秒打印一行 JSON（和 App 里的数同源）
-//   siprobe gpu                       各进程的 GPU 时间占比（5 秒）
+//   siprobe gpu                       各 App 的 GPU 时间占比（5 秒）
+//   siprobe cpu                       各 App 的 CPU 时间、内核记的能量、空闲唤醒（5 秒）
+//   siprobe topology                  每个逻辑核是 P 核还是 E 核
+//   siprobe bench                     采样各部分一次花多少 CPU 时间
+//   siprobe export [秒]               把这台机器的基本事实导出成一份 JSON，附在适配新芯片的拉取请求里（默认平均 10 秒）
 //   siprobe calibrate-screen          扫 11 档亮度，量“其他”那一块，打印可以贴进芯片配置的 screen 段（约 4 分钟）
 import Foundation
 import SiLensCore
@@ -45,6 +49,26 @@ func json(_ v: Any) -> String {
 }
 
 switch args.first ?? "info" {
+case "export":
+    // 适配新芯片时附在拉取请求里的“机器事实”：平台名、机型、全部功率键的平均读数、每个核的类型、电池的键、GPU 客户端能不能读
+    let secs = args.count > 1 ? Double(args[1]) ?? 10 : 10
+    let avg = average(powerKeys(), seconds: secs)
+    let b = Battery.state()
+    let g = GPUClients(resolver: IdentityResolver())
+    _ = g.sample()
+    var obj: [String: Any] = [
+        "platform": machine.platform, "model": machine.model, "brand": machine.brand, "os": machine.osVersion,
+        "averagedSeconds": secs, "watts": avg.mapValues { ($0 * 1000).rounded() / 1000 },
+        "cores": CPUTopology.kinds.sorted { $0.key < $1.key }.map { $0.value == .p ? "P" : "E" },
+        "gpuClientsReadable": g.readable,
+        "battery": b.map { ["source": ["battery", "ac", "charging"][$0.source.rawValue], "rawCurrentMAh": $0.rawCurrent ?? NSNull(),
+                            "rawMaxMAh": $0.rawMax ?? NSNull(), "volts": $0.volts ?? NSNull()] as [String: Any] } ?? NSNull(),
+        "brightness": Brightness.get() ?? NSNull(),
+        "profile": ChipRegistry.profile(for: machine)?.id ?? NSNull(),
+    ]
+    obj["note"] = "这份 JSON 只有读数，没有任何个人数据。附在适配请求里。"
+    print(String(decoding: try! JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self))
+
 case "info":
     print("平台名  \(machine.platform)\n机型    \(machine.model)\n芯片    \(machine.brand)\n系统    macOS \(machine.osVersion)")
     if let p = ChipRegistry.profile(for: machine) {
@@ -63,7 +87,7 @@ case "keys":
     }
 
 case "diff":
-    guard args.count > 1, let secs = Double(args[1]) else { fail("用法：siprobe diff <秒> [标签] [-- 命令…]") }
+    guard args.count > 1, let secs = Double(args[1]) else { fail("用法：siprobe diff <秒> [标签] [-n 份数] [-- 命令…]") }
     let cmd = args.firstIndex(of: "--").map { Array(args[($0 + 1)...]) } ?? []
     let keys = powerKeys(), label = args.count > 2 && !args[2].hasPrefix("-") ? args[2] : "负载"
     print("第一段（基线）\(Int(secs)) 秒…")
@@ -162,8 +186,13 @@ case "calibrate-screen":
     let profile = requireProfile(), keys = SMC.floatKeys(where: profile.wants)
     let levels = [0.5, 0.0, 1.0, 0.2, 0.8, 0.4, 0.6, 0.1, 0.9, 0.3, 0.7], hold = 10.0, passes = 2
     guard let original = Brightness.get() else { fail("读不到屏幕亮度（外接显示器，或者系统拿掉了 DisplayServices）。") }
-    signal(SIGINT) { _ in exit(130) }
-    atexit_b { Brightness.set(original) }       // 包括 Ctrl-C，结束后恢复原来的亮度
+    // Ctrl-C：信号处理函数里不能调私有框架（不是异步信号安全的），所以忽略默认处理，在普通队列里收信号、恢复亮度再退出
+    signal(SIGINT, SIG_IGN)
+    let sigint = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
+    sigint.setEventHandler { Brightness.set(original); exit(130) }
+    sigint.resume()
+    atexit_b { Brightness.set(original) }       // fail() 中途退出时也恢复
+    defer { Brightness.set(original) }
     var samples: [Double: [Double]] = [:]
     for p in 0..<passes {
         for level in p % 2 == 0 ? levels : levels.reversed() {
@@ -182,5 +211,5 @@ case "calibrate-screen":
     print("\n贴进芯片配置的 \"screen\" 里：\n\"\(machine.model)\": " + json(["date": day, "totalKey": profile.keys.total[0], "points": points]))
 
 default:
-    fail("用法：siprobe info | keys [秒] | diff <秒> [标签] | sample [次数] | gpu | cpu | calibrate-screen")
+    fail("用法：siprobe info | keys [秒] | diff <秒> [标签] [-n 份数] [-- 命令…] | sample [次数] | gpu | cpu | topology | bench | export [秒] | calibrate-screen")
 }
