@@ -56,8 +56,10 @@ final class Engine: ObservableObject {
             if menu.title != t { menu.title = t }
         }
         let now = Clock.wall
-        if force || now - lastFindings > 60 { refreshFindings() }
-        guard force || windowVisible else { return }
+        // 结论要查 SQLite：窗口看得见时每分钟一次；关着时每 10 分钟一次，只为了菜单栏上的“有新发现”小点
+        let visible = windowVisible
+        if force || now - lastFindings > (visible ? 60 : 600) { refreshFindings() }
+        guard force || visible else { return }
         error = recorder.error
         rows = recorder.rows()
         chart = ChartBucket.make(rows: rows, window: window, parts: parts.count)

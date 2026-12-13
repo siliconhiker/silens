@@ -80,14 +80,19 @@ public final class Presence: @unchecked Sendable {
         public var asleep: Bool
     }
 
-    /// 结束一个周期：返回这个周期的快照，并把“当过前台的集合”重置为当前的前台 App
+    /// 这个周期开始时“有没有人在用”。锁屏、熄屏这些事件会先改状态、再让采样线程结束周期，
+    /// 所以结束的那个周期要用开始时的状态，不能用现在的
+    private var periodAttended: Bool?
+
+    /// 结束一个周期：返回这个周期（按开始时的状态）的快照，并为下一个周期记下现在的状态、把“当过前台的集合”重置为当前的前台 App
     public func endPeriod() -> Snapshot {
         let anyScreenOn = Displays.builtinOn || Displays.externalOn
         return lock.withLock {
-            let attended = attendedLocked && anyScreenOn
-            let s = Snapshot(attended: attended, frontSet: frontSet, asleep: asleep)
+            let now = attendedLocked && anyScreenOn
+            let s = Snapshot(attended: periodAttended ?? now, frontSet: frontSet, asleep: asleep)
+            periodAttended = now
             frontSet = []
-            if attended, let f = frontmost { frontSet.insert(f) }
+            if now, let f = frontmost { frontSet.insert(f) }
             return s
         }
     }

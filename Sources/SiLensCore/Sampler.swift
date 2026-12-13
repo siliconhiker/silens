@@ -35,6 +35,8 @@ public final class Sampler: @unchecked Sendable {
     // 当前周期
     private var periodStart = Clock.uptime
     private var periodSlept = Clock.slept
+    /// 这个周期开始时的电源状态。插拔电源在下一次读 SMC（最多 5 秒）时发现，立刻结束周期
+    private var periodSrc: Int?
     private var sums: [Double] = []
     private var counts: [Int] = []
     private var usbSum = 0.0, usbN = 0
@@ -158,21 +160,15 @@ public final class Sampler: @unchecked Sendable {
             queue.sync {
                 endPeriod()
                 let b = Battery.state()
-                sleepStart = (Clock.wall, b?.rawCurrent, b.map { $0.source != .battery } ?? true, PowerManagement.darkWakeCount())
+                // 短暂唤醒之后再次入睡不另起一条记录：一次睡眠记录从第一次入睡算到真正醒来
+                if sleepStart == nil { sleepStart = (Clock.wall, b?.rawCurrent, b.map { $0.source != .battery } ?? true, PowerManagement.darkWakeCount()) }
                 flush(force: true)
             }
-        case .didWake:
+        case .didWake, .screensOn:
             queue.async { [self] in
-                if let s = sleepStart {
-                    let b = Battery.state()
-                    var wh: Double?
-                    if let m0 = s.mah, let m1 = b?.rawCurrent, let v = nominalVolts(b) { wh = max(0, m0 - m1) * v / 1000 }
-                    let dw = PowerManagement.darkWakeCount()
-                    store?.addSleep(start: s.wall, end: Clock.wall, wh: wh, acStart: s.ac, acEnd: b.map { $0.source != .battery } ?? true,
-                                    darkWakes: dw.flatMap { d in s.darkWakes.map { max(0, d - $0) } })
-                    sleepStart = nil
-                }
-                resetPeriod(dropBaselines: true)
+                // 一次睡眠记录到“真正醒来”（有屏幕亮起）才结束；短暂唤醒时屏幕不亮，不结束
+                if sleepStart != nil, Displays.builtinOn || Displays.externalOn { finishSleep() }
+                if cut == .didWake { resetPeriod(dropBaselines: true) } else if Clock.uptime - periodStart >= 1 { endPeriod() }
             }
         default:
             queue.async { [self] in
@@ -181,6 +177,17 @@ public final class Sampler: @unchecked Sendable {
                 endPeriod()
             }
         }
+    }
+
+    private func finishSleep() {
+        guard let s = sleepStart else { return }
+        let b = Battery.state()
+        var wh: Double?
+        if let m0 = s.mah, let m1 = b?.rawCurrent, let v = nominalVolts(b) { wh = max(0, m0 - m1) * v / 1000 }
+        let dw = PowerManagement.darkWakeCount()
+        store?.addSleep(start: s.wall, end: Clock.wall, wh: wh, acStart: s.ac, acEnd: b.map { $0.source != .battery } ?? true,
+                        darkWakes: dw.flatMap { d in s.darkWakes.map { max(0, d - $0) } })
+        sleepStart = nil
     }
 
     static let otherUserKey = AppKey("sys:other-user")
@@ -215,6 +222,9 @@ public final class Sampler: @unchecked Sendable {
     // MARK: 采样
 
     private func readSMC() {
+        let src = Battery.state()?.source.rawValue ?? 1
+        if let p = periodSrc, p != src { endPeriod(); periodSrc = src; return }
+        periodSrc = src
         for (i, k) in keys.enumerated() { if let v = SMC.read(k) { sums[i] += v; counts[i] += 1 } }
         usbSum += Battery.usbOutWatts(); usbN += 1
     }
@@ -233,7 +243,7 @@ public final class Sampler: @unchecked Sendable {
         resetPeriod(dropBaselines: false)
 
         let battery = Battery.state()
-        let src = battery?.source.rawValue ?? 1
+        let src = periodSrc ?? battery?.source.rawValue ?? 1
         let snap = presence.endPeriod()
         let builtinOn = Displays.builtinOn, externalOn = Displays.externalOn
         let bright = builtinOn ? Brightness.get() : nil
@@ -270,7 +280,7 @@ public final class Sampler: @unchecked Sendable {
             for (i, blk) in profile.blocks.enumerated() {
                 guard let role = blk.role else { continue }
                 rails[role, default: 0] += b.blocks[i]
-                bases[role, default: 0] += baselines.value(block: blk.id, fallback: profile.idleBaselines?[blk.id]) ?? 0
+                bases[role, default: 0] += lock.withLock { baselines.value(block: blk.id, fallback: profile.idleBaselines?[blk.id]) } ?? 0
             }
             let input = Apportion.Input(dt: dt, rails: rails, baselines: bases, busyP: max(0, busy.p - busyPrev.p), busyE: max(0, busy.e - busyPrev.e),
                                         procs: procDeltas, gpu: gpuDeltas.map(Self.maskOtherUser), gpuPeakWatts: profile.gpuPeakWatts)
@@ -282,9 +292,11 @@ public final class Sampler: @unchecked Sendable {
             idleW = out.idleTotal
             // 空闲的周期拿来更新底数
             if !forensic {
-                for (i, blk) in profile.blocks.enumerated() {
-                    guard let role = blk.role, out.isIdle[role] == true else { continue }
-                    baselines.add(block: blk.id, watts: b.blocks[i], dt: dt, at: wall)
+                lock.withLock {
+                    for (i, blk) in profile.blocks.enumerated() {
+                        guard let role = blk.role, out.isIdle[role] == true else { continue }
+                        baselines.add(block: blk.id, watts: b.blocks[i], dt: dt, at: wall)
+                    }
                 }
             }
         } else if profile == nil, let procDeltas {
@@ -306,8 +318,10 @@ public final class Sampler: @unchecked Sendable {
 
         accumulate(row: row, apps: apps, names: names, procs: procDeltas ?? [], gpu: gpuDeltas ?? [], state: state, mode: mode)
         if !forensic, src == 0, !externalOn, usb < 0.05, profile != nil {
-            if builtinOn { curve.add(brightness: bright ?? 0, otherWatts: b.off, seconds: dt, hour: Int(wall / 3600)) }
-            else if !snap.asleep && !Displays.externalOn { curve.add(brightness: nil, otherWatts: b.off, seconds: dt, hour: Int(wall / 3600)) }
+            lock.withLock {
+                if builtinOn { curve.add(brightness: bright ?? 0, otherWatts: b.off, seconds: dt, hour: Int(wall / 3600)) }
+                else if !snap.asleep && !Displays.externalOn { curve.add(brightness: nil, otherWatts: b.off, seconds: dt, hour: Int(wall / 3600)) }
+            }
         }
 
         let cut = wall - Self.keepSeconds
@@ -337,6 +351,7 @@ public final class Sampler: @unchecked Sendable {
             delta.blocks[.init(hour: hour, src: src, block: "main"), default: 0] += row.main * h
         }
         delta.blocks[.init(hour: hour, src: src, block: "total"), default: 0] += row.total * h
+        if profile == nil { delta.blocks[.init(hour: hour, src: src, block: "usb"), default: 0] += row.usb * h }
         delta.blocks[.init(hour: hour, src: src, block: "sys"), default: 0] += row.sysW * h
         delta.blocks[.init(hour: hour, src: src, block: "idle"), default: 0] += row.idleW * h
 
@@ -398,8 +413,9 @@ public final class Sampler: @unchecked Sendable {
         guard let store else { return }
         if store.commit(delta) { delta = Store.Delta() }
         store.flushRaw()
-        store.setMeta("baselines", baselines)
-        store.setMeta("screen_curve", curve)
+        let (bl, cv) = lock.withLock { (baselines, curve) }
+        store.setMeta("baselines", bl)
+        store.setMeta("screen_curve", cv)
         let hour = Int(Clock.wall / 3600)
         if hour != lastHour { store.compact(before: hour); lastHour = hour }
     }
