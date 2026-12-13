@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "t8142",
+  "name": "Apple M5",
+  "platforms": ["t8142"],
+  "verifiedModels": ["Mac17,3"],
+  "keys": {
+    "total": ["PSTR", "PPBR"],
+    "main": "PMVC",
+    "acInput": "PDTR",
+    "battery": "PPBR"
+  },
+  "railPattern": "P[PR].[bl]",
+  "railExclude": ["PPBR"],
+  "blocks": [
+    {
+      "id": "cpu_p", "name": "P 核", "keys": ["PP0b"], "group": "CPU", "source": "inferred",
+      "note": "PP0b。1 / 4 个 P 核跑满时 3.8 / 9.8 W，电压升到 1.0 V；E 核和 GPU 负载下不动"
+    },
+    {
+      "id": "cpu_e", "name": "E 核", "keys": ["PPbb"], "group": "CPU", "source": "inferred",
+      "note": "PPbb。10 个线程跑满（6 个落在 E 核）时 1.7 W，电压 0.65 → 0.95 V；只有 P 核跑时不动"
+    },
+    {
+      "id": "sram", "name": "CPU 缓存", "keys": ["PP7b"], "group": "CPU", "source": "inferred",
+      "note": "PP7b。电压 ≈ max(P 核, E 核) + 0.06 V，两簇共用，推断是缓存（SRAM）的供电，证据比别的几路弱"
+    },
+    {
+      "id": "gpu", "name": "GPU", "keys": ["PP1b"], "source": "inferred",
+      "note": "PP1b。Core ML 跑在 GPU 上时 14.3 W，其他负载下停在 0.8 W"
+    },
+    {
+      "id": "dram", "name": "内存", "keys": ["PP4b", "PP2b", "PP9b"], "source": "inferred",
+      "note": "PP4b + PP2b + PP9b。4 线程拷内存对 4 线程纯计算交替三轮，只有这三路跟着涨；约 0.2 W + 44 mW/(GB/s)。后两路分不清是颗粒还是 SoC 里的内存控制器，都算内存"
+    }
+  ],
+  "notes": {
+    "rest": "主轨 − 各路电源轨之和：SSD、Wi-Fi / 蓝牙（N1 芯片）、降压转换的损耗。SoC 里哪一块涨，转换损耗也跟着涨",
+    "off": "整机 − 主轨 − USB 向外供电：不走主电源轨的部分，主要是屏幕。实测只随亮度变，不随 CPU / GPU / SSD 负载变；熄屏时接近 0。接电源时这里多出输入端的转换损耗，整机每多 1 W 约多 0.07 W",
+    "total": "PSTR。两次拿电池电量计的库仑计对照（7 W 和 15 W），误差都在 ±0.3 W 以内。正在充电时它包不包含充电功率还没有测过"
+  },
+  "screen": {
+    "Mac17,3": {
+      "date": "2026-12-11",
+      "totalKey": "PSTR",
+      "points": [
+        [0.0, 0.881], [0.1, 0.861], [0.2, 0.971], [0.3, 1.124], [0.4, 1.503], [0.5, 2.582],
+        [0.6, 2.795], [0.7, 3.071], [0.8, 3.48], [0.9, 4.045], [1.0, 4.743]
+      ]
+    }
+  }
+}

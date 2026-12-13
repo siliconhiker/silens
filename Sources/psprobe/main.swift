@@ -1,0 +1,152 @@
+// 适配新芯片、核对读数用的命令行工具。用法见 docs/adapting-a-chip.md。
+//
+//   psprobe info                      这台机器的平台名、机型，有没有匹配的芯片配置
+//   psprobe keys [秒]                 列出 SMC 里所有以 P 开头的 flt 键和当前读数（默认平均 5 秒）
+//   psprobe diff <秒> [标签] [-n 份数] [-- 命令…]
+//                                     连续量两段各 <秒> 的平均，列出变化最大的键。第一段空闲、第二段加负载，
+//                                     就能看出哪一路电源轨跟着这个负载走。给了命令就在第二段开始前启动它（-n 4 就同时启动 4 份）、量完杀掉；
+//                                     不给就自己在提示出现时手动加负载
+//   psprobe sample [次数]             按芯片配置分解，每 5 秒打印一行 JSON（和 App 里的数同源）
+//   psprobe gpu                       各进程的 GPU 时间占比（5 秒）
+//   psprobe calibrate-screen          扫 11 档亮度，量“其他”那一块，打印可以贴进芯片配置的 screen 段（约 4 分钟）
+import Foundation
+import PowerSplitCore
+
+setvbuf(stdout, nil, _IOLBF, 0)
+let args = Array(CommandLine.arguments.dropFirst())
+let machine = Machine.current
+
+func fail(_ s: String) -> Never { FileHandle.standardError.write((s + "\n").data(using: .utf8)!); exit(1) }
+
+/// 每秒读一次，读 seconds 秒，返回每个键的平均
+func average(_ keys: [SMC.Key], seconds: Double) -> [String: Double] {
+    var sum: [String: Double] = [:], n: [String: Int] = [:]
+    let end = Date().addingTimeInterval(seconds)
+    repeat {
+        for k in keys { if let v = SMC.read(k) { sum[k.name, default: 0] += v; n[k.name, default: 0] += 1 } }
+        Thread.sleep(forTimeInterval: 1)
+    } while Date() < end
+    return sum.reduce(into: [:]) { $0[$1.key] = $1.value / Double(n[$1.key]!) }
+}
+
+func powerKeys() -> [SMC.Key] {
+    let keys = SMC.floatKeys { $0.hasPrefix("P") }
+    if keys.isEmpty { fail("读不到 SMC。") }
+    return keys
+}
+
+func requireProfile() -> ChipProfile {
+    guard let p = ChipRegistry.profile(for: machine) else { fail("没有 \(machine.platform) 的芯片配置。先按 docs/adapting-a-chip.md 写一份。") }
+    return p
+}
+
+func json(_ v: Any) -> String {
+    String(decoding: try! JSONSerialization.data(withJSONObject: v, options: [.sortedKeys]), as: UTF8.self)
+}
+
+switch args.first ?? "info" {
+case "info":
+    print("平台名  \(machine.platform)\n机型    \(machine.model)\n芯片    \(machine.brand)\n系统    macOS \(machine.osVersion)")
+    if let p = ChipRegistry.profile(for: machine) {
+        print("芯片配置 \(p.id)（\(p.name)）" + (p.verifiedModels.contains(machine.model) ? "，在这个机型上核对过" : "，没有在这个机型上核对过"))
+        print("屏幕标定 " + (p.screen[machine.model].map { "有（\($0.date)）" } ?? "没有"))
+    } else {
+        print("芯片配置 没有。已有的：" + ChipRegistry.loadAll().map { "\($0.id)（\($0.platforms.joined(separator: ","))）" }.joined(separator: "、"))
+    }
+
+case "keys":
+    let avg = average(powerKeys(), seconds: args.count > 1 ? Double(args[1]) ?? 5 : 5)
+    let profile = ChipRegistry.profile(for: machine)
+    for (k, v) in avg.sorted(by: { $0.key < $1.key }) {
+        let tag = profile.map { p in p.isRail(k) ? "电源轨" : p.wants(k) ? "总量" : "" } ?? ""
+        print(String(format: "%@  %8.3f W  %@", k, v, tag))
+    }
+
+case "diff":
+    guard args.count > 1, let secs = Double(args[1]) else { fail("用法：psprobe diff <秒> [标签] [-- 命令…]") }
+    let cmd = args.firstIndex(of: "--").map { Array(args[($0 + 1)...]) } ?? []
+    let keys = powerKeys(), label = args.count > 2 && !args[2].hasPrefix("-") ? args[2] : "负载"
+    print("第一段（基线）\(Int(secs)) 秒…")
+    let a = average(keys, seconds: secs)
+    print("第二段（\(label)）\(Int(secs)) 秒" + (cmd.isEmpty ? "：现在加上负载…" : "：启动 \(cmd.joined(separator: " "))"))
+    let copies = args.firstIndex(of: "-n").flatMap { $0 + 1 < args.count ? Int(args[$0 + 1]) : nil } ?? 1
+    var load: [Process] = []
+    if !cmd.isEmpty {
+        for _ in 0..<copies {
+            // 直接启动命令本身，不经过 shell：这样量完能把它杀干净，不会留下还在跑的子进程
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            p.arguments = cmd
+            p.standardOutput = FileHandle.nullDevice
+            do { try p.run() } catch { fail("启动不了负载：\(error.localizedDescription)") }
+            load.append(p)
+        }
+    }
+    Thread.sleep(forTimeInterval: 3)        // 留出切换负载、功率稳定下来的时间
+    let b = average(keys, seconds: secs)
+    load.forEach { $0.terminate() }
+    print("键      基线      \(label)      变化")
+    for k in a.keys.sorted(by: { abs((b[$0] ?? 0) - a[$0]!) > abs((b[$1] ?? 0) - a[$1]!) }).prefix(20) {
+        print(String(format: "%@  %8.3f  %8.3f  %+8.3f", k, a[k]!, b[k] ?? 0, (b[k] ?? 0) - a[k]!))
+    }
+
+case "sample":
+    let profile = requireProfile(), keys = SMC.floatKeys(where: profile.wants)
+    let n = args.count > 1 ? Int(args[1]) ?? 1 : 1
+    for _ in 0..<n {
+        var usb = 0.0, un = 0.0
+        var sum: [String: Double] = [:], cnt: [String: Double] = [:]
+        for _ in 0..<5 {
+            Thread.sleep(forTimeInterval: 1)
+            for k in keys { if let v = SMC.read(k) { sum[k.name, default: 0] += v; cnt[k.name, default: 0] += 1 } }
+            usb += USBOut.watts(); un += 1
+        }
+        let smc = sum.reduce(into: [String: Double]()) { $0[$1.key] = $1.value / cnt[$1.key]! }
+        guard let b = Breakdown.split(smc: smc, usb: usb / un, profile: profile) else { fail("没有整机或主电源轨的读数") }
+        var out: [String: Any] = ["ts": Date().timeIntervalSince1970, "total": b.total, "main": b.main, "off": b.off, "usb": b.usb,
+                                  "ac": b.ac, "rails_other": b.railsOther, "rest": b.rest, "bright": Brightness.get() ?? NSNull()]
+        for (blk, w) in zip(profile.blocks, b.blocks) { out[blk.id] = w }
+        print(json(out.mapValues { ($0 as? Double).map { ($0 * 1000).rounded() / 1000 } ?? $0 }))
+    }
+
+case "gpu":
+    let g = GPUClients(), a = g.snapshot()
+    if a.isEmpty { fail("没有读到 GPU 客户端（IOAccelerator 下面没有带 AppUsage 的子节点）。") }
+    Thread.sleep(forTimeInterval: 5)
+    let use = g.usage(from: a, to: g.snapshot(), dt: 5)
+    print("\(a.count) 个 GPU 客户端。5 秒里的 GPU 时间占比：")
+    for (k, v) in use.sorted(by: { $0.value > $1.value }) { print(String(format: "%6.1f%%  %@", v, k)) }
+
+case "cpu":
+    let c = ProcessCPU()
+    _ = c.sample(dt: 0)
+    Thread.sleep(forTimeInterval: 5)
+    for (k, v) in (c.sample(dt: 5) ?? [:]).sorted(by: { $0.value > $1.value }).prefix(15) { print(String(format: "%6.1f%%  %@", v, k)) }
+
+case "calibrate-screen":
+    // 各档的顺序是打乱的，第二遍顺序相反：机器慢慢变热、后台负载漂移带来的误差不会全压在高亮度或低亮度一头
+    let profile = requireProfile(), keys = SMC.floatKeys(where: profile.wants)
+    let levels = [0.5, 0.0, 1.0, 0.2, 0.8, 0.4, 0.6, 0.1, 0.9, 0.3, 0.7], hold = 10.0, passes = 2
+    guard let original = Brightness.get() else { fail("读不到屏幕亮度（外接显示器，或者系统拿掉了 DisplayServices）。") }
+    signal(SIGINT) { _ in exit(130) }
+    atexit_b { Brightness.set(original) }       // 包括 Ctrl-C，结束后恢复原来的亮度
+    var samples: [Double: [Double]] = [:]
+    for p in 0..<passes {
+        for level in p % 2 == 0 ? levels : levels.reversed() {
+            Brightness.set(level)
+            Thread.sleep(forTimeInterval: 4)    // 换档后背光有一小段渐变，前 4 秒不要
+            let smc = average(keys, seconds: hold - 4)
+            guard let b = Breakdown.split(smc: smc, usb: USBOut.watts(), profile: profile) else { fail("没有整机或主电源轨的读数") }
+            if b.ac { fail("要用电池跑：接着电源时“其他”里多出输入端的转换损耗。") }
+            if b.usb > 0 { fail("先拔掉 USB-C 口上的设备：向外供电的升压损耗会算进屏幕这一块。") }
+            samples[level, default: []].append(b.off)
+            print(String(format: "亮度 %3.0f%%  %5.2f W", level * 100, b.off))
+        }
+    }
+    let points = samples.sorted { $0.key < $1.key }.map { [$0.key, (($0.value.reduce(0, +) / Double($0.value.count)) * 1000).rounded() / 1000] }
+    let day = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
+    print("\n贴进芯片配置的 \"screen\" 里：\n\"\(machine.model)\": " + json(["date": day, "totalKey": profile.keys.total[0], "points": points]))
+
+default:
+    fail("用法：psprobe info | keys [秒] | diff <秒> [标签] | sample [次数] | gpu | cpu | calibrate-screen")
+}
