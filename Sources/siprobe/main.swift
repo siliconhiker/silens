@@ -110,18 +110,35 @@ case "sample":
     }
 
 case "gpu":
-    let g = GPUClients(), a = g.snapshot()
-    if a.isEmpty { fail("没有读到 GPU 客户端（IOAccelerator 下面没有带 AppUsage 的子节点）。") }
+    let g = GPUClients(resolver: IdentityResolver())
+    _ = g.sample()
+    if !g.readable { fail("没有读到 GPU 客户端（IOAccelerator 下面没有带 AppUsage 的子节点）。") }
     Thread.sleep(forTimeInterval: 5)
-    let use = g.usage(from: a, to: g.snapshot(), dt: 5)
-    print("\(a.count) 个 GPU 客户端。5 秒里的 GPU 时间占比：")
-    for (k, v) in use.sorted(by: { $0.value > $1.value }) { print(String(format: "%6.1f%%  %@", v, k)) }
+    var use: [String: Double] = [:]
+    for d in g.sample() ?? [] { use[d.identity.name + (d.otherUser ? "（其他用户）" : ""), default: 0] += d.seconds / 5 * 100 }
+    print("5 秒里的 GPU 时间占比：")
+    for (k, v) in use.sorted(by: { $0.value > $1.value }) where v >= 0.2 { print(String(format: "%6.1f%%  %@", v, k)) }
 
 case "cpu":
-    let c = ProcessCPU()
-    _ = c.sample(dt: 0)
+    // 各 App 的 CPU 时间和内核记的能量（5 秒）
+    let p = ProcessSampler(resolver: IdentityResolver())
+    _ = p.sample()
     Thread.sleep(forTimeInterval: 5)
-    for (k, v) in (c.sample(dt: 5) ?? [:]).sorted(by: { $0.value > $1.value }).prefix(15) { print(String(format: "%6.1f%%  %@", v, k)) }
+    var agg: [String: (s: Double, j: Double, w: Double)] = [:]
+    for d in p.sample() ?? [] {
+        var a = agg[d.identity.name] ?? (0, 0, 0)
+        a.s += d.pSeconds + d.eSeconds; a.j += d.pJoules + d.eJoules; a.w += d.idleWakeups
+        agg[d.identity.name] = a
+    }
+    print("App                               CPU     内核能量    空闲唤醒")
+    for (k, v) in agg.sorted(by: { $0.value.j > $1.value.j }).prefix(15) {
+        print(String(format: "%-30@ %6.1f%%  %7.2f W  %6.1f /s", k as NSString, v.s / 5 * 100, v.j / 5, v.w / 5))
+    }
+
+case "topology":
+    let k = CPUTopology.kinds.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value == .p ? "P" : "E")" }
+    print("逻辑核：" + k.joined(separator: " "))
+    if let b = CPUTopology.busySeconds() { print(String(format: "开机以来忙碌：P 簇 %.0f 核·秒，E 簇 %.0f 核·秒", b.p, b.e)) }
 
 case "bench":
     // 采样各部分各花多少 CPU 时间（毫秒 / 次）。改采集代码后用它看开销有没有变大
@@ -130,12 +147,15 @@ case "bench":
         for _ in 0..<n { f() }
         return Double(clock() - t0) / Double(CLOCKS_PER_SEC) * 1000 / Double(n)
     }
-    let keys = SMC.floatKeys(where: requireProfile().wants), g = GPUClients(), c = ProcessCPU()
+    let keys = SMC.floatKeys(where: requireProfile().wants), r = IdentityResolver(), g = GPUClients(resolver: r), c = ProcessSampler(resolver: r)
     print(String(format: "SMC 读一遍 %d 个键   %.2f ms", keys.count, cpuMS(20) { for k in keys { _ = SMC.read(k) } }))
     print(String(format: "USB 向外供电          %.2f ms", cpuMS(20) { _ = USBOut.watts() }))
-    print(String(format: "GPU 客户端快照        %.2f ms", cpuMS(10) { _ = g.snapshot() }))
-    print(String(format: "各进程 CPU            %.2f ms", cpuMS(10) { _ = c.sample(dt: 5) }))
+    print(String(format: "GPU 客户端快照        %.2f ms", cpuMS(10) { _ = g.sample() }))
+    print(String(format: "各进程 CPU            %.2f ms", cpuMS(10) { _ = c.sample() }))
     print(String(format: "屏幕亮度              %.2f ms", cpuMS(20) { _ = Brightness.get() }))
+    print(String(format: "窗口列表和遮挡        %.2f ms", cpuMS(10) { _ = Presence.visiblePids(Presence.windows()) }))
+    print(String(format: "各簇忙碌时间          %.2f ms", cpuMS(20) { _ = CPUTopology.busySeconds() }))
+    print(String(format: "电池状态              %.2f ms", cpuMS(20) { _ = Battery.state() }))
 
 case "calibrate-screen":
     // 各档的顺序是打乱的，第二遍顺序相反：机器慢慢变热、后台负载漂移带来的误差不会全压在高亮度或低亮度一头

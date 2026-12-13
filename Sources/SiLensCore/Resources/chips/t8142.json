@@ -30,7 +30,8 @@
       ],
       "group": "CPU",
       "source": "inferred",
-      "note": "PP0b。1 / 4 个 P 核跑满时 3.8 / 9.8 W，电压升到 1.0 V；E 核和 GPU 负载下不动"
+      "note": "PP0b。1 / 4 个 P 核跑满时 3.8 / 9.8 W，电压升到 1.0 V；E 核和 GPU 负载下不动",
+      "role": "cpu_p"
     },
     {
       "id": "cpu_e",
@@ -40,7 +41,8 @@
       ],
       "group": "CPU",
       "source": "inferred",
-      "note": "PPbb。10 个线程跑满（6 个落在 E 核）时 1.7 W，电压 0.65 → 0.95 V；只有 P 核跑时不动"
+      "note": "PPbb。10 个线程跑满（6 个落在 E 核）时 1.7 W，电压 0.65 → 0.95 V；只有 P 核跑时不动",
+      "role": "cpu_e"
     },
     {
       "id": "sram",
@@ -50,7 +52,8 @@
       ],
       "group": "CPU",
       "source": "inferred",
-      "note": "PP7b。电压 ≈ max(P 核, E 核) + 0.06 V，两簇共用，推断是缓存（SRAM）的供电，证据比别的几路弱"
+      "note": "PP7b。电压 ≈ max(P 核, E 核) + 0.06 V，两簇共用，推断是缓存（SRAM）的供电，证据比别的几路弱",
+      "role": "cpu_shared"
     },
     {
       "id": "gpu",
@@ -59,7 +62,8 @@
         "PP1b"
       ],
       "source": "inferred",
-      "note": "PP1b。Core ML 跑在 GPU 上时 14.3 W，其他负载下停在 0.8 W"
+      "note": "PP1b。Core ML 跑在 GPU 上时 14.3 W，其他负载下停在 0.8 W",
+      "role": "gpu"
     },
     {
       "id": "dram",
@@ -127,7 +131,19 @@
           1.0,
           4.743
         ]
-      ]
+      ],
+      "screenOffWatts": 0.0
     }
+  },
+  "conversionLossRatio": 0.39,
+  "gpuPeakWatts": 14.3,
+  "idleBaselines": {
+    "cpu_p": 0.05,
+    "cpu_e": 0.1,
+    "sram": 0.01,
+    "gpu": 0.8
+  },
+  "batteryNominalVolts": {
+    "Mac17,3": 11.62
   }
 }

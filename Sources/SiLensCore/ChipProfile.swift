@@ -23,6 +23,19 @@ public struct ChipProfile: Codable, Sendable {
     /// 屏幕标定，按机型（hw.model）存
     public var screen: [String: ScreenCalibration]
 
+    // 以下是 0.2 加的可省字段，旧配置不写也能读（不改 schema）
+
+    /// 降压转换损耗系数：有读数的各路每多 1 W，“主轨其余”里约多出多少瓦。只在换算“能多用多久”时用
+    public var conversionLossRatio: Double?
+    /// 各模块（按 block id）空闲底数的初值，W。自学的样本不够时用它
+    public var idleBaselines: [String: Double]?
+    /// GPU 那一路的峰值功率，W。给每个 GPU 客户端分到的功率封顶用
+    public var gpuPeakWatts: Double?
+    /// 把 Liquid Glass 调到最不透明后，WindowServer 的 GPU 功率下降的比例（0–1），在这种芯片上实测。没有就不报能省多少
+    public var glassSavingRatio: Double?
+    /// 电池的标称电压，按机型存，V。系统不报这个数，用来把 mAh 换成 Wh
+    public var batteryNominalVolts: [String: Double]?
+
     public struct Keys: Codable, Sendable {
         /// 整机功率，按顺序取第一个读得到的
         public var total: [String]
@@ -43,8 +56,14 @@ public struct ChipProfile: Codable, Sendable {
         public var group: String?
         /// "measured"：读数和归属都确定；"inferred"：读数是实测，归属是按负载对出来的
         public var source: String
+        /// 分摊到 App 时这一路按什么分：cpu_p / cpu_e / cpu_shared / gpu。不填就不分到 App
+        public var role: Role?
         /// 归属是怎么对出来的，鼠标悬停时显示
         public var note: String?
+    }
+
+    public enum Role: String, Codable, Sendable, CaseIterable {
+        case cpuP = "cpu_p", cpuE = "cpu_e", cpuShared = "cpu_shared", gpu
     }
 
     public struct Notes: Codable, Sendable {
@@ -62,6 +81,8 @@ public struct ChipProfile: Codable, Sendable {
         public var totalKey: String
         /// [亮度 0–1, “其他”的功率 W]，亮度从小到大
         public var points: [[Double]]
+        /// 关掉显示器（系统没睡）时“其他”的功率，W。可省
+        public var screenOffWatts: Double?
 
         /// 亮度 b 时“其他”应该是多少瓦（分段线性）
         public func expected(brightness b: Double) -> Double? {
@@ -79,9 +100,12 @@ public struct ChipProfile: Codable, Sendable {
 
     public var blockIDs: [String] { blocks.map(\.id) }
     public func isRail(_ key: String) -> Bool {
-        guard !railExclude.contains(key), let re = try? Regex(railPattern) else { return false }
+        guard !railExclude.contains(key), let re = RegexCache.get(railPattern) else { return false }
         return (try? re.wholeMatch(in: key)) != nil
     }
+
+    /// 某个角色对应的那几路电源轨的 block 下标
+    public func blockIndices(_ role: Role) -> [Int] { blocks.indices.filter { blocks[$0].role == role } }
     /// 采样时要读的键：几个总量，加上所有电源轨
     public func wants(_ key: String) -> Bool {
         keys.total.contains(key) || key == keys.main || key == keys.acInput || key == keys.battery || isRail(key)
@@ -113,5 +137,19 @@ public enum ChipRegistry {
 
     public static func profile(for machine: Machine = .current) -> ChipProfile? {
         loadAll().first { $0.platforms.contains(machine.platform) }
+    }
+}
+
+/// 正则编译一次就缓存：启动时要对上千个 SMC 键判断，运行中每个周期也要判断几十次
+enum RegexCache {
+    nonisolated(unsafe) private static var cache: [String: Regex<AnyRegexOutput>] = [:]
+    private static let lock = NSLock()
+    static func get(_ pattern: String) -> Regex<AnyRegexOutput>? {
+        lock.withLock {
+            if let r = cache[pattern] { return r }
+            guard let r = try? Regex(pattern) else { return nil }
+            cache[pattern] = r
+            return r
+        }
     }
 }

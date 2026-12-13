@@ -56,19 +56,48 @@ public struct Part: Identifiable, Sendable, Hashable {
     }
 }
 
-/// 历史里的一行：一个采样周期（默认 5 秒）的平均
+/// 原始数据里的一行：一个分摊周期（平时 30 秒，取证时 5 秒）的平均。所有对原始数据的统计都要按 dt 加权
 public struct PowerRow: Codable, Sendable {
+    /// 周期结束时刻（墙上时间，给人看、按小时分组用）
     public var ts: Double
+    /// 周期真实时长（单调时钟量的），秒
+    public var dt: Double
     public var total, main, off, usb, railsOther, rest: Double
-    public var ac: Bool
+    /// 0 用电池，1 接电源不在充电，2 正在充电
+    public var src: Int
     public var bright: Double?
     public var blocks: [Double]
+    /// 取证节奏下的行
+    public var forensic: Bool
+    public var builtinOn: Bool
+    public var externalOn: Bool
+    public var attended: Bool
+    /// 这个周期里分到功率的 App（≥ 0.01 W），按功率从大到小
+    public var apps: [AppRecord]
+    /// 分摊里记到“系统和读不到的进程”和“空闲底数”的功率
+    public var sysW: Double
+    public var idleW: Double
 
-    public init(ts: Double, b: Breakdown, bright: Double?) {
-        self.ts = ts; total = b.total; main = b.main; off = b.off; usb = b.usb
-        railsOther = b.railsOther; rest = b.rest; ac = b.ac; self.bright = bright; blocks = b.blocks
+    public var ac: Bool { src != 0 }
+    public var start: Double { ts - dt }
+
+    public init(ts: Double, dt: Double, b: Breakdown, src: Int, bright: Double?, forensic: Bool = false, builtinOn: Bool = true,
+                externalOn: Bool = false, attended: Bool = true, apps: [AppRecord] = [], sysW: Double = 0, idleW: Double = 0) {
+        self.ts = ts; self.dt = dt; total = b.total; main = b.main; off = b.off; usb = b.usb
+        railsOther = b.railsOther; rest = b.rest; self.src = src; self.bright = bright; blocks = b.blocks
+        self.forensic = forensic; self.builtinOn = builtinOn; self.externalOn = externalOn; self.attended = attended
+        self.apps = apps; self.sysW = sysW; self.idleW = idleW
     }
 
     /// 按 Part.all 的顺序取各块
     public func parts() -> [Double] { blocks + [railsOther, rest, usb, off] }
+}
+
+extension Array where Element == PowerRow {
+    /// 落在 [a, b) 里的行，按 dt 加权平均。没有行返回 nil
+    public func weightedMean(_ a: Double, _ b: Double, _ f: (PowerRow) -> Double) -> Double? {
+        var sum = 0.0, w = 0.0
+        for r in self where r.ts > a && r.ts <= b { sum += f(r) * r.dt; w += r.dt }
+        return w > 0 ? sum / w : nil
+    }
 }

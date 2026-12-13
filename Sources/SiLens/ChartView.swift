@@ -21,7 +21,7 @@ struct ChartView: View {
     /// 把时间窗切成最多 300 格，每格取平均：6 小时有 4000 多个点，逐点画既慢又看不清。
     /// 没有数据的格子（机器在睡眠）画成 0，不让曲线从睡前直接连到醒后
     private var buckets: [Bucket] {
-        let rows = engine.rows, interval = engine.recorder?.interval ?? 5
+        let rows = engine.rows, interval = 30.0
         guard let last = rows.last, let first = rows.first else { return [] }
         let t1 = last.ts, t0 = max(t1 - engine.window, min(t1 - 300, first.ts - interval))
         let n = min(300, max(1, Int(((t1 - t0) / (interval * 1.5)).rounded()))), w = (t1 - t0) / Double(n)

@@ -8,7 +8,7 @@ import SwiftUI
 final class Engine: ObservableObject {
     let machine = Machine.current
     let profile: ChipProfile?
-    let recorder: Recorder?
+    let recorder: Sampler?
     let parts: [Part]
 
     @Published var rows: [PowerRow] = []
@@ -27,7 +27,7 @@ final class Engine: ObservableObject {
         profile = ChipRegistry.profile(for: Machine.current)
         parts = profile.map(Part.all) ?? []
         guard let profile else { recorder = nil; return }
-        let rec = Recorder(profile: profile)
+        let rec = Sampler(profile: profile, store: try? Store(dir: Sampler.defaultDirectory))
         recorder = rec
         rec.onUpdate = { [weak self] in Task { @MainActor in self?.refresh() } }
         rec.start()
