@@ -116,6 +116,13 @@ struct FindingCard: View {
                         .help("按过去 7 天用电池时的平均整机功率换算：这部分耗电相当于少用了多久")
                 }
             }
+            if f.kind == .app {
+                let i = AppInfo.info(key: f.ignoreKey, fallbackName: f.ignoreKey)
+                HStack(spacing: 6) {
+                    if let icon = i.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
+                    if let w = i.what { Text(w).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                }
+            }
             Text(f.advice).font(.callout).fixedSize(horizontal: false, vertical: true)
             if let n = f.note { Text(n).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
@@ -166,7 +173,7 @@ struct RankingView: View {
                 Divider()
                 ForEach(engine.ranking.prefix(25)) { r in
                     GridRow {
-                        Text(r.name + (AppKey(r.app).isSystem ? "（系统）" : "")).lineLimit(1).truncationMode(.middle).help(r.app)
+                        AppLabel(key: r.app, name: r.name)
                         Text(energy(r.wh)); Text(energy(r.gpuWh))
                         Text(duration(r.activeS)); Text(String(format: "%.0f%%", r.bgShare * 100))
                     }
@@ -315,3 +322,23 @@ final class RailReader: @unchecked Sendable {
 
 func energy(_ wh: Double) -> String { wh >= 0.1 ? String(format: "%.2f Wh", wh) : String(format: "%.0f mWh", wh * 1000) }
 func duration(_ s: Double) -> String { s >= 3600 ? String(format: "%.1f 小时", s / 3600) : String(format: "%.0f 分钟", s / 60) }
+
+/// 排行里的一行名字：图标、本地化名、一句“这是什么”；悬停看包 id 和路径
+struct AppLabel: View {
+    let key: String
+    let name: String
+
+    var body: some View {
+        let i = AppInfo.info(key: key, fallbackName: name)
+        HStack(spacing: 6) {
+            if let icon = i.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
+            else { Image(systemName: AppKey(key).isSystem ? "gearshape" : "terminal").foregroundStyle(.secondary).frame(width: 16) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(i.name + (AppKey(key).isSystem ? "（系统）" : "")).lineLimit(1).truncationMode(.middle)
+                if let w = i.what { Text(w).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail) }
+            }
+        }
+        .help([key, i.path, i.what].compactMap { $0 }.joined(separator: "\n"))
+        .frame(maxWidth: 420, alignment: .leading)
+    }
+}
