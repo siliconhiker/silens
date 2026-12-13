@@ -255,7 +255,11 @@ struct RailsView: View {
                     HStack(spacing: 6) {
                         Text(k).fontWeight(.medium)
                         Text(String(format: "%.3f W", v)).foregroundStyle(v >= 0.05 ? .primary : .secondary)
-                        if let b = engine.profile?.blocks.first(where: { $0.keys.contains(k) }) { Text(b.name).foregroundStyle(.secondary) }
+                        if let b = engine.profile?.blocks.first(where: { $0.keys.contains(k) }) {
+                            // 一个模块由几路电源轨供电时（内存是三路），标成“内存 1/3”，免得看起来像有三份内存
+                            Text(b.keys.count > 1 ? "\(b.name) \((b.keys.firstIndex(of: k) ?? 0) + 1)/\(b.keys.count)" : b.name).foregroundStyle(.secondary)
+                                .help(b.note ?? "")
+                        }
                     }
                 }
             }
