@@ -160,6 +160,7 @@ Sources/
   psprobe/                 命令行工具
 Tests/                     分解结果和原 Python 看板逐项对照、跳变检测、标定插值
 scripts/build_dmg.sh       编译 → .app → 签名 → DMG
+assets/brand/              图标设计稿：App 图标（SiLens.icns、1024 PNG）、矢量标志、菜单栏模板图、效果图
 docs/adapting-a-chip.md    怎么适配一种新芯片
 ```
 

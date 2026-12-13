@@ -45,7 +45,22 @@ struct MenuLabel: View {
     @ObservedObject var state: MenuState
     let supported: Bool
 
-    var body: some View { Text(supported ? state.title : "⚡︎").monospacedDigit() }
+    var body: some View {
+        HStack(spacing: 4) {
+            if let icon = Self.icon { Image(nsImage: icon) }
+            if supported { Text(state.title).monospacedDigit() }
+        }
+    }
+
+    /// 菜单栏图标：设计稿里的单色模板图（assets/brand/silens_menubar_template.svg），打包时拷进 Resources。
+    /// 标成模板图后系统按菜单栏的深浅色自动着色。用 swift run 开发时没有这个文件，只显示读数
+    static let icon: NSImage? = {
+        guard let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "svg"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        image.isTemplate = true
+        image.size = NSSize(width: 16, height: 16)
+        return image
+    }()
 }
 
 struct MenuContent: View {

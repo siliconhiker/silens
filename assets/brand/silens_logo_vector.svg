@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="bodyGrad" x1="128" y1="16" x2="128" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#35383E"/>
+      <stop offset="100%" stop-color="#191B1F"/>
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="128" y1="16" x2="128" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6B707A" stop-opacity="0.75"/>
+      <stop offset="50%" stop-color="#2D3036" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#0E1012" stop-opacity="0.8"/>
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="128" y1="54" x2="128" y2="202" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#767B85"/>
+      <stop offset="48%" stop-color="#3B3F47"/>
+      <stop offset="100%" stop-color="#535862"/>
+    </linearGradient>
+    <radialGradient id="glassGrad" cx="42%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="38%" stop-color="#8A96A8" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0B0D10" stop-opacity="0.45"/>
+    </radialGradient>
+    <linearGradient id="barGrad" x1="94" y1="128" x2="162" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="52%" stop-color="#A3E635"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <filter id="barGlow" x="-35%" y="-120%" width="170%" height="340%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <clipPath id="lensClip">
+      <circle cx="128" cy="128" r="65"/>
+    </clipPath>
+  </defs>
+
+  <!-- Anodized obsidian squircle body -->
+  <rect x="16" y="16" width="224" height="224" rx="50" fill="url(#bodyGrad)" stroke="url(#rimGrad)" stroke-width="2.5"/>
+
+  <!-- Recessed silicon substrate frame -->
+  <rect x="52" y="52" width="152" height="152" rx="14" fill="#1D2025" stroke="#111317" stroke-width="2"/>
+  <rect x="54" y="54" width="148" height="148" rx="12" stroke="#3E424A" stroke-opacity="0.35" stroke-width="1"/>
+
+  <!-- Die floorplan geometry visible inside optical lens -->
+  <g clip-path="url(#lensClip)">
+    <circle cx="128" cy="128" r="65" fill="#1E2228"/>
+    <g stroke="#0F1216" stroke-width="2" fill="#2A2F37" fill-opacity="0.72">
+      <rect x="64" y="70" width="44" height="36" rx="2"/>
+      <rect x="148" y="68" width="46" height="38" rx="2"/>
+      <rect x="64" y="150" width="42" height="38" rx="2"/>
+      <rect x="148" y="150" width="46" height="38" rx="2"/>
+      <rect x="86" y="112" width="84" height="32" rx="3" fill="#232830"/>
+    </g>
+    <g stroke="#111419" stroke-width="1.8" stroke-linecap="round">
+      <path d="M116 64 V112 M123 64 V112 M133 64 V112 M140 64 V92 L148 100"/>
+      <path d="M116 144 V192 M123 144 V192 M133 144 V192 M140 144 V192"/>
+      <path d="M64 128 H86 M170 128 H192"/>
+    </g>
+    <!-- Glass dome shading & specular crescent -->
+    <circle cx="128" cy="128" r="65" fill="url(#glassGrad)"/>
+    <path d="M84 96 C95 76, 118 67, 144 71 C116 74, 96 86, 86 106 Z" fill="#FFFFFF" fill-opacity="0.18"/>
+    <path d="M104 182 C130 190, 158 180, 174 158 C156 174, 130 182, 104 182 Z" fill="#FFFFFF" fill-opacity="0.10"/>
+  </g>
+
+  <!-- Machined brushed-titanium circular optical bezel -->
+  <circle cx="128" cy="128" r="70" stroke="#101215" stroke-width="10"/>
+  <circle cx="128" cy="128" r="70" stroke="url(#ringGrad)" stroke-width="7.5"/>
+  <circle cx="128" cy="128" r="66" stroke="#14161A" stroke-width="1.5"/>
+
+  <!-- Luminous emerald-to-amber power-rail indicator -->
+  <rect x="94" y="123.5" width="68" height="9" rx="4.5" fill="url(#barGrad)" filter="url(#barGlow)"/>
+</svg>

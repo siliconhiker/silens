@@ -21,9 +21,9 @@ cp "$BIN/PowerSplit" "$APP/Contents/MacOS/"
 # 芯片配置放在 Contents/Resources/chips。SwiftPM 自己的资源包要放在 .app 的根上才找得到，那样签不了名
 cp -R Sources/PowerSplitCore/Resources/chips "$APP/Contents/Resources/"
 
-swift scripts/make_icon.swift dist/AppIcon.iconset
-iconutil -c icns dist/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
-rm -rf dist/AppIcon.iconset
+# 图标来自设计稿 assets/brand/：App 图标用 SiLens.icns，菜单栏用单色模板图
+cp assets/brand/SiLens.icns "$APP/Contents/Resources/AppIcon.icns"
+cp assets/brand/silens_menubar_template.svg "$APP/Contents/Resources/MenuBarIcon.svg"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
