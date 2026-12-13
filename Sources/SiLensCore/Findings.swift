@@ -241,6 +241,17 @@ extension Store {
         }
     }
 
+    /// 过去 n 小时的平均整机功率：(用电池时的平均, 用电池的秒数, 全部时间的平均, 全部秒数)。按小时汇总算，粒度一小时
+    public func averagePower(hours: Int, now: Double) -> (battery: Double?, batteryS: Double, all: Double?, allS: Double) {
+        let h = Int(now / 3600) - hours
+        func d(_ v: Any?) -> Double { (v as? Double) ?? (v as? Int64).map(Double.init) ?? 0 }
+        var wh = [0.0, 0.0], s = [0.0, 0.0]
+        for r in query("SELECT src, sum(wh) FROM hour_blocks WHERE block = 'total' AND hour > \(h) GROUP BY src") { let i = d(r[0]) == 0 ? 0 : 1; wh[i] += d(r[1]) }
+        for r in query("SELECT src, sum(up_s) FROM hours WHERE hour > \(h) GROUP BY src") { let i = d(r[0]) == 0 ? 0 : 1; s[i] += d(r[1]) }
+        let allS = s[0] + s[1]
+        return (s[0] > 0 ? wh[0] * 3600 / s[0] : nil, s[0], allS > 0 ? (wh[0] + wh[1]) * 3600 / allS : nil, allS)
+    }
+
     /// 过去 n 小时各块的能量（用于排行页的“系统和读不到的进程”“空闲底数”对照）
     public func blockEnergy(hours: Int, now: Double) -> [String: Double] {
         let h = Int(now / 3600) - hours

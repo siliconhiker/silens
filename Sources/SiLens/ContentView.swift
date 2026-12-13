@@ -58,14 +58,16 @@ struct ContentView: View {
 /// 第一屏：用电池时的平均功耗和续航，加上最多三条值得处理的耗电
 struct SummaryView: View {
     @EnvironmentObject var engine: Engine
+    static let spans: [(Double, String)] = [(900, " 15 分钟"), (3600, " 1 小时"), (21_600, " 6 小时"), (86_400, "一天"), (259_200, " 3 天"), (604_800, " 7 天")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
-                if let w = engine.avgBatteryWatts {
+                let span = Self.spans.first { $0.0 == engine.avgWindow }?.1 ?? ""
+                if let a = engine.average, let w = a.battery {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(format: "%.1f W", w)).font(.system(size: 28, weight: .semibold)).monospacedDigit()
-                        Text("过去 7 天用电池时的平均功耗").font(.caption).foregroundStyle(.secondary)
+                        Text("过去\(span)用电池时的平均功耗（用电池 \(duration(a.batteryS))）").font(.caption).foregroundStyle(.secondary)
                     }
                     if let full = engine.fullWh, w > 0 {
                         VStack(alignment: .leading, spacing: 2) {
@@ -73,9 +75,18 @@ struct SummaryView: View {
                             Text(String(format: "按这个功耗，满电（%.0f Wh）能用多久", full)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                } else if let a = engine.average, let all = a.all {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(format: "%.1f W", all)).font(.system(size: 28, weight: .semibold)).monospacedDigit()
+                        Text("过去\(span)的平均功耗。这段时间几乎一直接着电源，算不出续航").font(.caption).foregroundStyle(.secondary)
+                    }
                 } else {
-                    Text("用电池的时间还不到 1 小时，攒够之后这里会显示平均功耗和续航。").foregroundStyle(.secondary)
+                    Text("过去\(span)还没有数据。").foregroundStyle(.secondary)
                 }
+                Picker("", selection: $engine.avgWindow) {
+                    ForEach(Self.spans, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                .labelsHidden().fixedSize()
                 Spacer()
                 if let now = engine.recent.last {
                     VStack(alignment: .trailing, spacing: 2) {

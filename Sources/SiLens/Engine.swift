@@ -23,6 +23,17 @@ final class Engine: ObservableObject {
     @Published var ranking: [Store.RankRow] = []
     @Published var rankBlocks: [String: Double] = [:]
     @Published var rankHours = 24 { didSet { refreshRanking() } }
+    /// 结论页平均功耗的时间窗（秒）
+    @Published var avgWindow: Double = 7 * 86_400 { didSet { refreshAverage() } }
+    @Published var average: Average?
+
+    struct Average {
+        /// 用电池时的平均；这段时间用电池不足 5 分钟时为 nil
+        var battery: Double?
+        var batteryS: Double
+        /// 全部时间（用电池和接电源）的平均
+        var all: Double?
+    }
     /// 菜单栏上的数单独放在一个对象里，免得它每次变化都让窗口里所有视图重算
     let menu = MenuState()
     /// 图上显示多长时间（秒）
@@ -62,6 +73,7 @@ final class Engine: ObservableObject {
         guard force || visible else { return }
         error = recorder.error
         rows = recorder.rows()
+        if avgWindow <= 6 * 3600 { refreshAverage() }
         chart = ChartBucket.make(rows: rows, window: window, parts: parts.count)
         let t1 = rows.last?.ts ?? now
         jumps = Attribution.jumps(rows, since: t1 - window)
@@ -78,8 +90,22 @@ final class Engine: ObservableObject {
         findings = Findings.evaluate(x)
         avgBatteryWatts = x.avgBatteryWatts
         fullWh = full
+        refreshAverage()
         let unseen = !Set(findings.map(\.id)).isSubset(of: seenFindings)
         if menu.dot != unseen { menu.dot = unseen }
+    }
+
+    /// 6 小时以内用原始数据（按时长加权），更长用小时汇总
+    func refreshAverage() {
+        if avgWindow <= 6 * 3600 {
+            let rs = recorder.rows(since: Clock.wall - avgWindow)
+            let bat = rs.filter { $0.src == 0 }, wb = bat.reduce(0) { $0 + $1.dt }, wa = rs.reduce(0) { $0 + $1.dt }
+            average = Average(battery: wb >= 300 ? bat.reduce(0) { $0 + $1.total * $1.dt } / wb : nil, batteryS: wb,
+                              all: wa > 0 ? rs.reduce(0) { $0 + $1.total * $1.dt } / wa : nil)
+        } else if let store {
+            let a = store.averagePower(hours: Int(avgWindow / 3600), now: Clock.wall)
+            average = Average(battery: a.batteryS >= 300 ? a.battery : nil, batteryS: a.batteryS, all: a.all)
+        }
     }
 
     func markFindingsSeen() {
