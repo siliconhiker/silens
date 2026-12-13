@@ -131,7 +131,9 @@ public final class Sampler: @unchecked Sendable {
         let period = forensic ? Self.forensicPeriod : Self.normalPeriod
         tickTimer?.cancel(); periodTimer?.cancel()
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + tick, repeating: tick, leeway: .milliseconds(200))
+        // 读 SMC 的时刻和周期结束错开半个间隔：周期结束时 SiLens 自己要扫进程、GPU、窗口（几毫秒），
+        // 要是紧接着读 SMC，读到的是被自己抬高的那一下（实测和看板对照时 P 核偏高 0.15 W、主轨偏高 0.3 W）
+        t.schedule(deadline: .now() + tick / 2, repeating: tick, leeway: .milliseconds(200))
         t.setEventHandler { [weak self] in self?.readSMC() }
         t.resume()
         let p = DispatchSource.makeTimerSource(queue: queue)
