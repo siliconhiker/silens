@@ -171,7 +171,7 @@ extension Store {
         x.glassSavingRatio = profile?.glassSavingRatio
         x.fullWh = fullWh
         x.ignores = ignores(now: now)
-        x.screenAtZero = screen.value(brightness: 0)
+        x.screenAtZero = screen.value(brightness: 0).map { max(0, $0 - (screen.screenOff ?? 0)) }
         x.hasScreenCurve = screen.screenOff != nil && screen.value(brightness: 0) != nil || screen.calibration != nil
 
         if let r = query("""

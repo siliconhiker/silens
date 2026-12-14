@@ -4,6 +4,7 @@ import XCTest
 
 final class BreakdownTests: XCTestCase {
     let m5 = ChipRegistry.loadAll().first { $0.id == "t8142" }!
+    let m1 = ChipRegistry.loadAll().first { $0.id == "t8103" }!
 
     /// 2026-12-13 在 M5 MacBook Air 上抓的一组 SMC 读数。期望值是原来的 Python 看板（power.split）对同一组读数算出来的
     let smc: [String: Double] = [
@@ -12,6 +13,16 @@ final class BreakdownTests: XCTestCase {
         "PPBR": 6.026, "PPal": 0.0, "PPbb": 0.183, "PPbl": 0.002, "PPdb": 0.004, "PPeb": 0.003, "PPkl": 0.001, "PR4l": 0.005,
         "PR5b": 0.008, "PR6b": 0.0, "PR8b": 0.02, "PR9l": 0.0, "PRab": 0.002, "PRal": 0.0, "PRcb": 0.001, "PReb": 0.004,
         "PRfb": 0.001, "PSTR": 6.307, "Pb0f": 5.729,
+    ]
+
+    /// 2026-12-13 在 M1 MacBook Air (MacBookAir10,1) 上抓的一组连续读写实测 SMC 读数（6 个模块均有非零读数）
+    let smcM1: [String: Double] = [
+        "PDTR": 0.0, "PHPB": 65.0, "PHPC": 12.606, "PHPM": 1.0, "PHPS": 7.17, "PMVC": 12.207,
+        "PP0b": 2.043, "PP0l": 0.039, "PP1b": 1.803, "PP2b": 0.643, "PP3b": 0.0, "PP3l": 0.001,
+        "PP7b": 0.306, "PP7l": 0.015, "PP8b": 0.0, "PP9b": 0.043, "PP9l": 0.0, "PPBR": 16.661,
+        "PPbb": 0.025, "PPeb": 0.0, "PR4b": 0.358, "PR4l": 0.015, "PR5b": 0.0, "PR6b": 0.933,
+        "PR8l": 0.133, "PRab": 0.0, "PRbl": 0.004, "PRcb": 0.0, "PRcl": 0.12, "PRdb": 0.0,
+        "PRkl": 0.001, "PSTR": 14.241, "PZl0": 65.0, "Pb0f": 16.69,
     ]
 
     func testSplitMatchesDashboard() throws {
@@ -54,6 +65,41 @@ final class BreakdownTests: XCTestCase {
         XCTAssertNotNil(m5.gpuPeakWatts); XCTAssertNotNil(m5.conversionLossRatio)
         let cal = m5.screen["Mac17,3"]!
         XCTAssertEqual(cal.expected(brightness: 0.45)!, (1.503 + 2.582) / 2, accuracy: 1e-9)
+    }
+
+    func testM1SplitMatchesMeasured() throws {
+        let b = try XCTUnwrap(Breakdown.split(smc: smcM1, usb: 0, profile: m1))
+        XCTAssertFalse(b.ac)
+        XCTAssertEqual(b.total, 14.241, accuracy: 1e-3)
+        XCTAssertEqual(b.main, 12.207, accuracy: 1e-3)
+        XCTAssertEqual(b.off, 2.034, accuracy: 1e-3)
+        XCTAssertEqual(m1.blockIDs, ["cpu_p", "cpu_e", "sram", "gpu", "dram", "ssd"])
+        for (got, want) in zip(b.blocks, [2.043, 0.025, 0.306, 1.803, 1.044, 0.933]) { XCTAssertEqual(got, want, accuracy: 1e-3) }
+        XCTAssertEqual(b.railsOther, 0.328, accuracy: 1e-3)
+        XCTAssertEqual(b.rest, 5.725, accuracy: 1e-3)
+        XCTAssertEqual(b.blocks.reduce(0, +) + b.railsOther + b.rest + b.usb + b.off, b.total, accuracy: 1e-9)
+    }
+
+    func testM1ACAndProfileFields() throws {
+        // M1 只认 PSTR，不退回有零点偏置的 PPBR；只用 PDTR 判接电源
+        var noPSTR = smcM1
+        noPSTR["PSTR"] = nil
+        XCTAssertNil(Breakdown.split(smc: noPSTR, usb: 0, profile: m1))
+        var onAC = smcM1
+        onAC["PDTR"] = 14.5
+        XCTAssertEqual(Breakdown.split(smc: onAC, usb: 0, profile: m1)?.ac, true)
+        XCTAssertTrue(m1.isRail("PR4b")); XCTAssertTrue(m1.isRail("PR6b"))
+        XCTAssertFalse(m1.isRail("PPBR")); XCTAssertFalse(m1.isRail("PZl0")); XCTAssertFalse(m1.isRail("PHPC"))
+        XCTAssertEqual(m1.blockIndices(.cpuP), [0]); XCTAssertEqual(m1.blockIndices(.cpuE), [1])
+        XCTAssertEqual(m1.blockIndices(.cpuShared), [2]); XCTAssertEqual(m1.blockIndices(.gpu), [3])
+        XCTAssertEqual(m1.batteryNominalVolts?["MacBookAir10,1"] ?? 0, 11.39, accuracy: 1e-2)
+        let cal = try XCTUnwrap(m1.screen["MacBookAir10,1"])
+        XCTAssertEqual(cal.screenOffWatts ?? -1, 0.33, accuracy: 1e-3)
+        XCTAssertEqual(cal.expected(brightness: 0.5)!, 3.333, accuracy: 1e-3)
+        // 未标定 acInputLoss / usbBoostLossWatts 时估算损耗应为 0
+        let loss = Breakdown.lossEstimates(total: 20, off: 4, usb: 1.0, src: 1, profile: m1)
+        XCTAssertEqual(loss.ac, 0, accuracy: 1e-9)
+        XCTAssertEqual(loss.usb, 0, accuracy: 1e-9)
     }
 }
 

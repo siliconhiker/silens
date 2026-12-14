@@ -90,6 +90,11 @@ public struct ChipProfile: Codable, Sendable {
         public var off: String
         /// 整机读数的精度说明
         public var total: String
+        /// 分解树上各格的简短副标题（可省，不写时用默认文案）
+        public var mainSub: String?
+        public var restSub: String?
+        public var outsideSub: String?
+        public var offSub: String?
     }
 
     public struct ScreenCalibration: Codable, Sendable {

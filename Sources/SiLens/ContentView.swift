@@ -249,12 +249,22 @@ struct BreakdownDetail: View {
         var s = "格子的宽度是占整机的比例，取最近 30 秒的平均。实测 = 有传感器直接量；推断 = 读数是实测，归属是按负载对出来的；差值 = 两个实测相减；估算 = 没有读数，按经验值算的。"
         if let last = recent.last {
             if let b = last.bright, let exp = engine.recorder.screenModel.value(brightness: b) {
-                s += String(format: "现在亮度 %.0f%%，按%@屏幕这一块应为 %.2f W，“其他”实际 %.2f W。", b * 100,
-                            engine.profile?.screen[engine.machine.model] != nil ? "标定" : "本机学到的曲线", exp, off)
+                let srcName = engine.profile?.screen[engine.machine.model] != nil ? "标定" : "本机学到的曲线"
+                if (engine.recorder.screenModel.screenOff ?? 0) > 0.05 {
+                    s += String(format: "现在亮度 %.0f%%，按%@“其他”应为 %.2f W（含不走主轨的常驻底数），实际 %.2f W。", b * 100, srcName, exp, off)
+                } else {
+                    s += String(format: "现在亮度 %.0f%%，按%@屏幕这一块应为 %.2f W，“其他”实际 %.2f W。", b * 100, srcName, exp, off)
+                }
             } else if let b = last.bright {
                 s += String(format: "现在亮度 %.0f%%。这个亮度还没有屏幕曲线（标定或者本机用电池时自学），“其他”里屏幕占多少拆不出来。", b * 100)
             }
-            if last.src == 1 { s += "接着电源：输入端的转换损耗按整机功率估算，单独拆成“输入损耗”一格，已经从“其他”里扣掉。" }
+            if last.src == 1 {
+                if engine.profile?.acInputLoss != nil {
+                    s += "接着电源：输入端的转换损耗按整机功率估算，单独拆成“输入损耗”一格，已经从“其他”里扣掉。"
+                } else {
+                    s += "接着电源：整机在适配器输入侧测量，含输入端转换损耗（该芯片尚未标定拆分），“其他”会偏大；想看屏幕占多少，用电池时看。"
+                }
+            }
             if last.src == 2 { s += "正在充电：这种情况下的输入损耗没测过，没有拆，“其他”会偏大，比屏幕本身多 2 W 左右也正常。想看屏幕占多少，用电池时看。" }
         }
         return Text(s).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
