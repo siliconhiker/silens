@@ -40,6 +40,31 @@ struct RootView: View {
             // 窗口关掉以后，点 Dock 图标或者再次打开 App 要能把窗口叫回来。只有视图拿得到“打开窗口”这个动作，存一份给 AppDelegate 用
             delegate.reopen = { [openWindow] in openWindow(id: "main") }
             engine.refresh(force: true)
+            DevSnapshot.schedule(engine)
+        }
+    }
+}
+
+/// 开发用：设了 SILENS_SNAPSHOT=<png 路径> 时，等 SILENS_SNAPSHOT_DELAY 秒（默认 50，等第一个分摊周期）后
+/// 强制刷新一次，把主窗口画成 PNG 然后退出。屏幕关着、窗口被挡住时 screencapture 拍不到，这个照样能拍
+@MainActor enum DevSnapshot {
+    static func schedule(_ engine: Engine) {
+        let env = ProcessInfo.processInfo.environment
+        guard let path = env["SILENS_SNAPSHOT"] else { return }
+        let delay = Double(env["SILENS_SNAPSHOT_DELAY"] ?? "") ?? 50
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            engine.refresh(force: true)
+            // SILENS_SNAPSHOT_SIZE=宽x高：先把窗口改成这个大小，好拍到要往下滚才看得见的部分
+            if let sz = env["SILENS_SNAPSHOT_SIZE"]?.split(separator: "x").compactMap({ Double($0) }), sz.count == 2 {
+                NSApp.windows.first(where: { $0.canBecomeMain })?.setContentSize(NSSize(width: sz[0], height: sz[1]))
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                guard let view = NSApp.windows.first(where: { $0.canBecomeMain })?.contentView,
+                      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(2) }
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                exit(0)
+            }
         }
     }
 }

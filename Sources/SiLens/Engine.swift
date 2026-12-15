@@ -27,6 +27,13 @@ final class Engine: ObservableObject {
     @Published var rankBlocks: [String: Double] = [:]
     @Published var rankHours = 24 { didSet { refreshRanking() } }
     @Published var average: Average?
+    // Overview 用：最近一个周期的系统状态和分摊、最近 15 分钟的点、电池、热压力等级从什么时候起
+    @Published var system: LiveSystem?
+    @Published var split: LiveSplit?
+    @Published var apps: [LiveApp] = []
+    @Published var points: [PointRow] = []
+    @Published var battery: Battery.State?
+    @Published var thermalSince: Double?
     /// 侧栏选中的页，下次打开还停在这一页
     @Published var page: Page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .overview {
         didSet { UserDefaults.standard.set(page.rawValue, forKey: "page") }
@@ -95,6 +102,12 @@ final class Engine: ObservableObject {
         let b = Battery.state()
         refreshRemaining(b, volts: profile?.batteryNominalVolts?[machine.model] ?? b?.volts)
         history = olderRows(now: now) + rows
+        system = recorder.system
+        split = recorder.split
+        apps = recorder.apps
+        points = recorder.points(since: now - 900)
+        battery = b
+        thermalSince = recorder.thermalChanges.last?.ts
         chart = ChartBucket.make(rows: history, window: window, parts: parts.count)
         let t1 = rows.last?.ts ?? now
         jumps = Attribution.jumps(history, since: t1 - window)
@@ -148,6 +161,29 @@ final class Engine: ObservableObject {
             let a = store.averagePower(hours: Int(avgWindow / 3600), now: Clock.wall)
             average = Average(battery: a.batteryS >= 300 ? a.battery : nil, batteryS: a.batteryS, all: a.all)
         }
+    }
+
+    /// 最近 sec 秒里点的某一项按 dt 加权的平均；没有数时为 nil
+    func recentMean(_ sec: Double = 30, _ f: (PointRow) -> Double?) -> Double? {
+        guard let last = points.last else { return nil }
+        var s = 0.0, w = 0.0
+        for p in points where p.ts > last.ts - sec { if let v = f(p) { s += v * p.dt; w += p.dt } }
+        return w > 0 ? s / w : nil
+    }
+
+    /// 时间窗里醒着的秒数和平均整机功率（睡眠时没有数据，只算醒着的时间）
+    var windowStats: (awake: Double, avg: Double)? {
+        let t0 = (rows.last?.ts ?? Clock.wall) - window
+        let rs = history.filter { $0.ts > t0 }
+        let w = rs.reduce(0) { $0 + $1.dt }
+        return w > 0 ? (w, rs.reduce(0) { $0 + $1.total * $1.dt } / w) : nil
+    }
+
+    /// 电池剩余能量，Wh：配置里有额定 Wh 时按“剩余容量 × 额定 Wh ÷ 设计容量”，否则按剩余 mAh × 电压
+    var batteryWh: Double? {
+        guard let b = battery, let cur = b.rawCurrent else { return nil }
+        if let rated = profile?.batteryRatedWh, let d = b.designCapacity, d > 0 { return cur * rated / d }
+        return (profile?.batteryNominalVolts?[machine.model] ?? b.volts).map { cur * $0 / 1000 }
     }
 
     func markFindingsSeen() {

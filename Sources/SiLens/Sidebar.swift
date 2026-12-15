@@ -79,7 +79,7 @@ struct MainView: View {
 
     @ViewBuilder private var page: some View {
         switch engine.page {
-        case .overview: Pending(step: 8)
+        case .overview: OverviewView()
         case .power: engine.basicMode ? AnyView(BasicModeNote()) : AnyView(PowerThermalView())
         case .apps: Pending(step: 10)
         case .diagnose: SummaryView()

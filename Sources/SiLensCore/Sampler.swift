@@ -43,6 +43,24 @@ public struct LiveSplit: Sendable {
     public var summary: GroupsSummary.Output?
 }
 
+/// 一个分摊周期里的系统状态（Overview 卡片一、二）
+public struct LiveSystem: Sendable {
+    public struct Core: Sendable, Identifiable {
+        public var id: Int
+        public var p: Bool
+        /// 0–1
+        public var load: Double
+    }
+    public var ts: Double, dt: Double
+    /// 按逻辑核编号排；P / E 来自 IORegistry 的 cluster-type
+    public var cores: [Core]
+    public var memory: SystemStats.Memory?
+    /// 1 正常 / 2 警告 / 4 危急
+    public var pressure: Int
+    /// MB/s
+    public var compressMBs: Double, decompressMBs: Double, swapInMBs: Double, swapOutMBs: Double
+}
+
 /// 后台采样的主循环。窗口关着也在跑。三种节奏（方案 §1），全部在一个串行队列上：
 /// - 每 1 秒：SMC 的功率键（整机、主轨、适配器输入、各模块电源轨）累加
 /// - 每 5 秒一个“点”：上面的平均、其余电源轨、IOReport 一次取样、温度、热压力等级、磁盘和网络、亮度、电池 → PointRow
@@ -153,6 +171,7 @@ public final class Sampler: @unchecked Sendable {
     public var rails: [String: Double] { lock.withLock { latestRails } }
     public var apps: [LiveApp] { lock.withLock { liveApps } }
     public var split: LiveSplit? { lock.withLock { liveSplit } }
+    public var system: LiveSystem? { lock.withLock { liveSystem } }
     public var error: LocalizedText? { lock.withLock { lastError } }
     public var screenModel: ScreenModel {
         lock.withLock { ScreenModel(calibration: profile?.screen[machine.model], learned: curve) }
@@ -306,6 +325,8 @@ public final class Sampler: @unchecked Sendable {
         procs.reset(); _ = procs.sample()
         _ = ior?.take(dt: 0)
         busyPrev = CPUTopology.busySeconds()
+        ticksPrev = CPUTopology.coreTicks()
+        vmPrev = SystemStats.vmCounts()
         diskPrev = SystemStats.diskBytes()
         netPrev = SystemStats.netCounters()
     }
@@ -550,10 +571,12 @@ public final class Sampler: @unchecked Sendable {
             }
         }
 
+        let sys = systemSnapshot(ts: wall, dt: dt)
         let cut = wall - Self.keepSeconds
         lock.withLock {
             liveApps = live
             liveSplit = split
+            liveSystem = sys
             rows.append(row)
             if let i = rows.firstIndex(where: { $0.ts >= cut }), i > 0 { rows.removeFirst(i) }
         }
@@ -561,6 +584,29 @@ public final class Sampler: @unchecked Sendable {
         checkForensic(row: row, live: shares, profile: profile, snap: snap)
         flush(force: false)
         onUpdate?()
+    }
+
+    private var ticksPrev: [(busy: UInt32, total: UInt32)]?
+    private var vmPrev: SystemStats.VMCounts?
+    private var liveSystem: LiveSystem?
+
+    /// 每核占用、内存构成和压缩 / 换页速率。和应用组账同一时刻取，两次之间的差就是这个周期
+    private func systemSnapshot(ts: Double, dt: Double) -> LiveSystem {
+        let ticks = CPUTopology.coreTicks()
+        let loads = ticks.flatMap { t in ticksPrev.map { CPUTopology.coreLoads(t, $0) } } ?? []
+        ticksPrev = ticks
+        let vm = SystemStats.vmCounts()
+        let mb = SystemStats.pageSize / 1_048_576 / max(dt, 1e-9)
+        func rate(_ f: (SystemStats.VMCounts) -> UInt64) -> Double {
+            guard let vm, let p = vmPrev else { return 0 }
+            return Double(f(vm) &- f(p)) * mb
+        }
+        defer { vmPrev = vm }
+        return LiveSystem(ts: ts, dt: dt,
+                          cores: loads.enumerated().map { .init(id: $0.offset, p: CPUTopology.kinds[$0.offset] == .p, load: $0.element) },
+                          memory: vm.map { SystemStats.memory($0, pageSize: SystemStats.pageSize) }, pressure: SystemStats.memoryPressure(),
+                          compressMBs: rate(\.compressions), decompressMBs: rate(\.decompressions),
+                          swapInMBs: rate(\.swapins), swapOutMBs: rate(\.swapouts))
     }
 
     /// 分钟表 [from, to)（分钟号 = 墙上时间 / 60），已落盘的加上内存里还没提交的增量（方案 §7.4）

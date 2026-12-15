@@ -73,6 +73,18 @@ public enum Battery {
         public var volts: Double?
         /// 电池端功率（放电为正），W。只在用电池放电时有意义
         public var dischargeWatts: Double?
+        /// 电量百分比（系统设置里显示的那个）
+        public var percent: Int?
+        /// 设计容量（mAh）、循环次数、设计循环寿命
+        public var designCapacity: Double?
+        /// 满充容量，mAh（BatteryData 的 FullChargeCapacity，没有时用 AppleRawMaxCapacity）
+        public var fullCharge: Double?
+        public var cycles: Int?
+        public var designCycles: Int?
+        /// 系统自己估计的剩余时间，分钟（接电源或者还没估出来时为 nil）
+        public var osMinutes: Double?
+        /// 电池健康 = 满充容量 ÷ 设计容量
+        public var health: Double? { fullCharge.flatMap { m in designCapacity.map { m / $0 } } }
     }
 
     private static func prop(_ key: String) -> Any? {
@@ -86,6 +98,8 @@ public enum Battery {
         let ext = (prop("ExternalConnected") as? Bool) ?? false
         let charging = (prop("IsCharging") as? Bool) ?? false
         let data = prop("BatteryData") as? [String: Any]
+        // 有的键只在 BatteryData 里（比如这台的 DesignCapacity），先看它再看顶层
+        let num = { (k: String) in (data?[k] as? NSNumber)?.doubleValue ?? (prop(k) as? NSNumber)?.doubleValue }
         let mv = (prop("Voltage") as? NSNumber)?.doubleValue
         let ma = (prop("InstantAmperage") as? NSNumber)?.int64Value ?? (prop("Amperage") as? NSNumber)?.int64Value
         let v = mv.map { $0 / 1000 }
@@ -94,7 +108,13 @@ public enum Battery {
         return State(source: !ext ? .battery : charging ? .charging : .ac,
                      rawCurrent: (data?["AppleRawCurrentCapacity"] as? NSNumber)?.doubleValue ?? (prop("AppleRawCurrentCapacity") as? NSNumber)?.doubleValue,
                      rawMax: (data?["AppleRawMaxCapacity"] as? NSNumber)?.doubleValue ?? (prop("AppleRawMaxCapacity") as? NSNumber)?.doubleValue,
-                     volts: v, dischargeWatts: discharge)
+                     volts: v, dischargeWatts: discharge,
+                     percent: (prop("CurrentCapacity") as? NSNumber)?.intValue,
+                     designCapacity: num("DesignCapacity"), fullCharge: num("FullChargeCapacity") ?? num("AppleRawMaxCapacity"),
+                     cycles: (prop("CycleCount") as? NSNumber)?.intValue,
+                     designCycles: (prop("DesignCycleCount9C") as? NSNumber)?.intValue,
+                     // 65535 表示没有；刚睡醒时也会给出六万多分钟这样的数，所以只认 60 小时以内的
+                     osMinutes: num("AvgTimeToEmpty").flatMap { !ext && $0 > 0 && $0 < 3600 ? $0 : nil })
     }
 
     /// USB-C 口向外供电的功率（W）。PowerOutDetails：每个正在向外供电的口一项，Watts 是 mW
@@ -169,6 +189,29 @@ public enum CPUTopology {
         }
         return out
     }()
+
+    /// 每个逻辑核的累计 tick：(忙, 全部)，单位 1/100 秒；下标就是逻辑核编号
+    public static func coreTicks() -> [(busy: UInt32, total: UInt32)]? {
+        var ncpu: natural_t = 0
+        var info: processor_info_array_t?
+        var cnt: mach_msg_type_number_t = 0
+        guard host_processor_info(mach_host_self(), PROCESSOR_CPU_LOAD_INFO, &ncpu, &info, &cnt) == KERN_SUCCESS, let info else { return nil }
+        defer { vm_deallocate(mach_task_self_, vm_address_t(bitPattern: info), vm_size_t(Int(cnt) * MemoryLayout<integer_t>.size)) }
+        return (0..<Int(ncpu)).map { i in
+            let base = i * Int(CPU_STATE_MAX)
+            let t = { (s: Int32) in UInt32(bitPattern: info[base + Int(s)]) }
+            let busy = t(CPU_STATE_USER) &+ t(CPU_STATE_SYSTEM) &+ t(CPU_STATE_NICE)
+            return (busy, busy &+ t(CPU_STATE_IDLE))
+        }
+    }
+
+    /// 两次 coreTicks 之间每个核的占用（0–1）。tick 是 32 位累计数，求差用环绕减法
+    public static func coreLoads(_ cur: [(busy: UInt32, total: UInt32)], _ prev: [(busy: UInt32, total: UInt32)]) -> [Double] {
+        zip(cur, prev).map { c, p in
+            let t = Double(c.total &- p.total)
+            return t > 0 ? min(1, Double(c.busy &- p.busy) / t) : 0
+        }
+    }
 
     /// 各簇所有核累计的忙碌时间（秒）。内核的 CPU tick 是 1/100 秒
     public static func busySeconds() -> (p: Double, e: Double)? {
