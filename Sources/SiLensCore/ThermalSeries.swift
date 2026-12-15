@@ -43,15 +43,37 @@ public enum ThermalSeries {
         public var v: [Key: Double]
     }
 
+    /// 一个样本覆盖的时间段 [end − dt, end] 和各格的重叠秒数（格 i 是 [t0 + i·w, t0 + (i+1)·w)）。
+    /// 分钟行一行 60 秒，格子比它窄时要摊到好几格，不能只落在结束时刻那一格（否则其余格子成了空白或 0）
+    public static func overlaps(end: Double, dt: Double, t0: Double, w: Double, n: Int) -> [(Int, Double)] {
+        let a = max(t0, end - max(dt, 0)), b = min(t0 + w * Double(n), end)
+        guard n > 0, w > 0 else { return [] }
+        if b <= a {     // dt 为 0 的点：落在它所在的那一格
+            guard end > t0, end <= t0 + w * Double(n) else { return [] }
+            return [(min(n - 1, Int((end - t0) / w)), 0)]
+        }
+        var out: [(Int, Double)] = []
+        var i = max(0, Int((a - t0) / w))
+        while i < n {
+            let lo = t0 + Double(i) * w, hi = lo + w
+            if lo >= b { break }
+            let o = min(hi, b) - max(lo, a)
+            if o > 1e-9 { out.append((i, o)) }
+            i += 1
+        }
+        return out
+    }
+
     public static func buckets(_ s: [Sample], from t0: Double, to t1: Double, count n: Int) -> [Bucket?] {
         guard n > 0, t1 > t0 else { return [] }
         let w = (t1 - t0) / Double(n)
         var sum = [[Key: (Double, Double)]](repeating: [:], count: n)
         var lv = [Int?](repeating: nil, count: n)
-        for x in s where x.ts > t0 && x.ts <= t1 {
-            let i = min(n - 1, Int((x.ts - t0) / w))
-            for (k, y) in x.v { let a = sum[i][k] ?? (0, 0); sum[i][k] = (a.0 + y * x.dt, a.1 + x.dt) }
-            if let l = x.level { lv[i] = max(lv[i] ?? l, l) }
+        for x in s {
+            for (i, o) in overlaps(end: x.ts, dt: x.dt, t0: t0, w: w, n: n) {
+                for (k, y) in x.v { let a = sum[i][k] ?? (0, 0); sum[i][k] = (a.0 + y * o, a.1 + o) }
+                if let l = x.level { lv[i] = max(lv[i] ?? l, l) }
+            }
         }
         return (0..<n).map { i in
             sum[i].isEmpty && lv[i] == nil ? nil

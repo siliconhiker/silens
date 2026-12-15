@@ -348,11 +348,14 @@ struct ChartBucket {
         let t1 = last.ts, t0 = max(t1 - window, min(t1 - 300, first.start))
         let cells = min(300, max(1, Int(((t1 - t0) / 45).rounded()))), w = (t1 - t0) / Double(cells)
         var sum = [[Double]](repeating: [Double](repeating: 0, count: n + 1), count: cells), wt = [Double](repeating: 0, count: cells)
+        // 每行按它覆盖的时间段和各格的重叠秒数摊（分钟行 60 秒，格子可能只有 45 秒宽）
         for r in rows where r.ts > t0 {
-            let i = min(cells - 1, Int((r.ts - t0) / w))
-            wt[i] += r.dt
-            sum[i][0] += r.total * r.dt
-            for (k, v) in r.parts().enumerated() where k < n { sum[i][k + 1] += max(0, v) * r.dt }
+            let ps = r.parts()
+            for (i, o) in ThermalSeries.overlaps(end: r.ts, dt: r.dt, t0: t0, w: w, n: cells) {
+                wt[i] += o
+                sum[i][0] += r.total * o
+                for (k, v) in ps.enumerated() where k < n { sum[i][k + 1] += max(0, v) * o }
+            }
         }
         return (0..<cells).map { i in
             let c = max(wt[i], 1e-9)

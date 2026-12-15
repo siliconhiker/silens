@@ -40,6 +40,21 @@ final class ThermalSeriesTests: XCTestCase {
         XCTAssertEqual(b[3]?.v[.pGHz] ?? 0, 2, accuracy: 1e-9)
     }
 
+    /// 60 秒的分钟行喂进 15 秒一格：摊满它覆盖的 4 格，后面没数据的格子仍是空白
+    func testMinuteRowsSpreadOverNarrowBuckets() {
+        let m = ThermalSeries.Sample(ts: 60, dt: 60, level: 1, v: [.pGHz: 3])
+        let b = ThermalSeries.buckets([m], from: 0, to: 120, count: 8)
+        for i in 0..<4 { XCTAssertEqual(b[i]?.v[.pGHz] ?? 0, 3, accuracy: 1e-9); XCTAssertEqual(b[i]?.level, 1) }
+        for i in 4..<8 { XCTAssertNil(b[i]) }
+        // 跨格的样本按重叠秒数加权：[50, 70] 一半落在第 3 格（45–60），一半落在第 4 格
+        let x = ThermalSeries.Sample(ts: 70, dt: 20, level: nil, v: [.pGHz: 1])
+        let c = ThermalSeries.buckets([m, x], from: 0, to: 120, count: 8)
+        XCTAssertEqual(c[3]?.v[.pGHz] ?? 0, (3 * 15 + 1 * 10) / 25, accuracy: 1e-9)
+        XCTAssertEqual(c[4]?.v[.pGHz] ?? 0, 1, accuracy: 1e-9)
+        XCTAssertNil(c[5])
+        XCTAssertEqual(ThermalSeries.overlaps(end: 60, dt: 60, t0: 0, w: 15, n: 8).map(\.1), [15, 15, 15, 15])
+    }
+
     func testLevelStatsMergePointsAndMinutes() {
         var m = Store.Minute()
         m.awake = 60
