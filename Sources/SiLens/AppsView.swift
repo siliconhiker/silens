@@ -457,13 +457,15 @@ struct SplitNote: View {
                        "This chip has no chip profile yet: the Power column is the kernel energy model's estimate, not calibrated against power rails. It usually reads high; use it only to rank apps, not to add up against the measured whole-machine figure in the toolbar."))
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if let s = engine.split, s.rails > 0 {
-                let other = max(0, s.rails - s.floorW - s.listedW)
+                // “表里列出的”就是眼前这张表各行相加（前 25 行，含读不到名字的临时行），三项相加等于四路实测
+                let shownW = engine.appRows.reduce(0) { $0 + ($1.share?.totalW ?? 0) }
+                let other = max(0, s.rails - s.floorW - shownW)
                 let f = { (k: String) in String(format: "%.2f", s.floors[k] ?? 0) }
                 let total = engine.recentMean(30) { $0.total }.map { String(format: "%.2f W", $0) } ?? "–"
                 Text(T(String(format: "P 核（含 ANE）+ E 核 + CPU 缓存 + GPU 四路实测 %.2f W = 底数 %.2f W（关不掉：P %@、E %@、缓存 %@、GPU %@；%@）+ 表里列出的 App 和系统进程 %.2f W + 没列出的进程和内核 %.2f W。整机 %@，其余是屏幕、内存、SSD、无线等，见“功耗、散热与降频”。",
-                                       s.rails, s.floorW, f("cpu_p"), f("cpu_e"), f("sram"), f("gpu"), Overview.floorSource(s.floorOverall).zh, s.listedW, other, total),
+                                       s.rails, s.floorW, f("cpu_p"), f("cpu_e"), f("sram"), f("gpu"), Overview.floorSource(s.floorOverall).zh, shownW, other, total),
                        String(format: "P cores (incl. ANE) + E cores + CPU cache + GPU, measured: %.2f W = baseline %.2f W (can't be saved: P %@, E %@, cache %@, GPU %@; %@) + apps and system processes listed in the table %.2f W + unlisted processes and the kernel %.2f W. Whole Mac %@; the rest is the screen, memory, SSD, wireless and so on; see “Power & Heat”.",
-                              s.rails, s.floorW, f("cpu_p"), f("cpu_e"), f("sram"), f("gpu"), Overview.floorSource(s.floorOverall).en, s.listedW, other, total)))
+                              s.rails, s.floorW, f("cpu_p"), f("cpu_e"), f("sram"), f("gpu"), Overview.floorSource(s.floorOverall).en, shownW, other, total)))
             }
             DisclosureGroup(T("这张表怎么看", "How to read this table"), isExpanded: $helpOpen) {
             Text(T("选中一行看全部字段；在表头上点右键可以打开更多列（走势、ANE、累计能耗、IPC、磁盘、排队）。CPU 100% 表示跑满一个核。“功耗”是 P 核（ANE 也在这一路）、E 核、CPU 缓存、GPU 四路实测功率减去底数后，按各应用组的模型能耗比例分给它的部分，所以已经包含它用 ANE 的电，大致是关掉它能省的电；不含屏幕、内存等整机部分。“累计能耗”按工具栏的时间窗算。“排队”是可运行时间里没排上核的比例；所有 App 同时很高时看表格上方的提示。排查待机耗电时把排序切到“空闲唤醒”或“P 核占用”。",

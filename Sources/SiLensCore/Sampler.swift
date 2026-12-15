@@ -29,6 +29,8 @@ public struct LiveApp: Sendable {
     public var hasUnreadable = false
     /// 表上显示的 CPU、IPC、内存、排队、唤醒和判定
     public var table: AppTable.Row? = nil
+    /// 这一行是靠“责任进程”归过来的（辅助进程替某个 App 干活），诊断里据此提示“耗电的是它的辅助进程”
+    public var viaResponsibility = false
 }
 
 /// 一个分摊周期的分摊结果和输入（界面的“功率拆解”说明和对数脚本用）
@@ -464,6 +466,8 @@ public final class Sampler: @unchecked Sendable {
         var cids: [UInt64] = []
         var u = CoalitionUsage.zero
         var dock = false
+        /// 靠责任进程归过来的那些组的模型能耗，J
+        var viaJ = 0.0
     }
 
     private func endPeriod(pointDone: Bool = false) {
@@ -503,6 +507,7 @@ public final class Sampler: @unchecked Sendable {
             listedKeys[info.key] = listed
             cidKey[cid] = info.key
             var a = accs[info.key] ?? Acc(info: info)
+            if info.viaResponsibility { a.viaJ += d.energyJ + d.gpuEnergyJ + d.aneEnergyJ }
             a.cids.append(cid)
             a.u = a.u.plus(d)
             if pids.contains(where: dockPids.contains) { a.dock = true }
@@ -545,6 +550,9 @@ public final class Sampler: @unchecked Sendable {
                                 memBytes: u.footprint, instructions: u.instructions, cycles: u.cycles, pInstructions: u.pInstructions, pCycles: u.pCycles,
                                 idleWakeupsPerSec: u.idleWakeups / dt, wakeupsPerSec: u.interruptWakeups / dt,
                                 diskReadBps: u.bytesRead / dt, diskWriteBps: u.bytesWritten / dt))
+            // 这一行的耗电大半来自靠责任进程归过来的组（替它干活的辅助进程），诊断里才说“是它的辅助进程”
+            let totalJ = u.energyJ + u.gpuEnergyJ + u.aneEnergyJ
+            live[live.count - 1].viaResponsibility = totalJ > 0 && a.viaJ > 0.5 * totalJ
         }
         // App 表：按应用组把进程的 rusage 加起来，再判定（和看板 collector.py + classify.py 同口径）
         var pidCid: [Int32: UInt64] = [:]
@@ -754,7 +762,7 @@ public final class Sampler: @unchecked Sendable {
             if share.totalW >= 0.05 { v.active += dt }
             if a.state == .background || a.state == .unattended { v.wakeN += a.idleWakeupsPerSec * dt; v.wakeS += dt }
             delta.apps[key] = v
-            delta.names[k.id] = (a.name, false, a.klass == .system)
+            delta.names[k.id] = (a.name, a.viaResponsibility, a.klass == .system)
         }
         // 二级明细：App 的 CPU 能量按组里各进程的内核能量分给可执行文件（只有读得到 rusage 的进程）
         var joules: [AppKey: Double] = [:]

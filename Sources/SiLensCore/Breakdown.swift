@@ -69,8 +69,8 @@ public struct Part: Identifiable, Sendable, Hashable {
             Part(id: "usb_loss", name: L("USB-C 升压损耗", "USB-C boost loss"), source: "estimate",
                  note: L("口上有设备取电时给外设升压的损耗，没有读数，按固定值估算", "Loss from boosting voltage for a device drawing power from a port. Not metered; estimated as a fixed value")),
             Part(id: "ac_loss", name: L("电源输入损耗", "Power input loss"), source: "estimate",
-                 note: L("接电源时整机是在适配器输入一侧量的，多了一级输入端转换。没有读数，按整机功率估算；正在充电时没测过，不拆",
-                         "On AC the whole-machine reading is taken on the adapter input side, which adds one input conversion stage. Not metered; estimated from total power. Not measured while charging, so not split out then")),
+                 note: L("接电源时整机是在适配器输入一侧量的，多了一级输入端转换（充电时还有充电电路的损耗）。没有读数，按整机功率和适配器输入里大的那个估算",
+                         "On AC the whole-machine reading is taken on the adapter input side, which adds one input conversion stage (plus the charging circuit's loss while charging). Not metered; estimated from the larger of total power and adapter input")),
             Part(id: "off", name: L("其他", "Other"), source: "diff", note: p.notes.offT),
         ]
     }

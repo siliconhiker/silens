@@ -10,6 +10,7 @@ struct PowerThermalView: View {
             if let tree = engine.tree() {
                 TreeView(root: tree)
                 footnote
+                PartNotes()
             } else {
                 Text(T("正在等第一个读数（约 30 秒）…", "Waiting for the first reading (about 30 s)…")).foregroundStyle(.secondary).frame(height: 80)
             }
@@ -50,9 +51,43 @@ struct PowerThermalView: View {
                     s += T("接着电源：整机在适配器输入侧测量，含输入端转换损耗（该芯片尚未标定拆分），“其他”会偏大；想看屏幕占多少，用电池时看。", "On AC: the whole machine is measured on the adapter input side and includes the input conversion loss (not yet calibrated for this chip), so \"Other\" reads high. Check on battery to see the screen's share. ")
                 }
             }
-            if last.src == 2 && (last.acLoss ?? 0) <= 0.01 { s += T("正在充电：这种情况下的输入损耗没测过，没有拆，“其他”会偏大，比屏幕本身多 2 W 左右也正常。想看屏幕占多少，用电池时看。", "Charging: the input loss in this state hasn't been measured or split out, so \"Other\" reads high; 2 W or so above the screen itself is normal. Check on battery to see the screen's share.") }
+            if last.src == 2 && (last.acLoss ?? 0) <= 0.01 { s += T("正在充电：这颗芯片没有配置输入损耗系数，没有拆，“其他”会偏大，比屏幕本身多 2 W 左右也正常。想看屏幕占多少，用电池时看。", "Charging: this chip has no input-loss coefficient configured, so the loss isn't split out and \"Other\" reads high; 2 W or so above the screen itself is normal. Check on battery to see the screen's share.") }
         }
         return Text(s).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 
+
+/// 树下的各块构成说明：文字来自芯片配置的 liveNotes，变量填最近 30 秒的读数；缺变量的那条整条不显示
+struct PartNotes: View {
+    @EnvironmentObject var engine: Engine
+    @AppStorage("partNotesOpen") private var open = false
+
+    var body: some View {
+        if let notes = engine.profile?.liveNotes, !notes.isEmpty {
+            DisclosureGroup(T("各块里有什么", "What each part holds"), isExpanded: $open) {
+                let en = Lang.english
+                let last = engine.points.last?.ts ?? 0
+                let vars = LiveText.vars(recent: engine.points.filter { $0.ts > last - 30 }, blockIDs: engine.profile?.blockIDs ?? [],
+                                         screen: engine.recorder.screenModel, restBase: engine.profile?.restBaseWatts)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(notes.enumerated()), id: \.offset) { _, n in
+                        let items = n.items.compactMap { LiveText.render($0, english: en, vars) }
+                        let lead = n.lead.flatMap { LiveText.render($0, english: en, vars) }
+                        if lead != nil || !items.isEmpty {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(en ? (n.titleEn ?? n.title) : n.title).font(.system(size: 11, weight: .semibold))
+                                if let lead { Text(lead) }
+                                ForEach(Array(items.enumerated()), id: \.offset) { _, t in
+                                    HStack(alignment: .firstTextBaseline, spacing: 4) { Text("•"); Text(t).frame(maxWidth: .infinity, alignment: .leading) }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+            .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+    }
+}

@@ -193,4 +193,25 @@ final class GroupClassTests: XCTestCase {
         XCTAssertEqual(GroupClass.of(uids: [502], currentUID: 501, names: ["WindowServer"]), .system)
         XCTAssertEqual(GroupClass.of(uids: [], currentUID: 501), .system)
     }
+
+    /// 说明条的变量：按时长加权，读不到的量不进表，屏幕三项来自标定
+    func testLiveVars() {
+        var b = Breakdown(total: 8, main: 5, off: 3, usb: 0, ac: false, blocks: [1, 0.5, 0.2, 0.3], railsOther: 0.1, rest: 2)
+        var p1 = PointRow(ts: 100, dt: 5, src: 0, b: b, usbLoss: 0, acLoss: 0, acIn: nil, bright: 0.5, builtinOn: true, externalOn: false)
+        p1.diskRead = 1_048_576; p1.diskWrite = 0
+        b.rest = 4
+        var p2 = PointRow(ts: 115, dt: 15, src: 0, b: b, usbLoss: 0, acLoss: 0, acIn: nil, bright: 0.5, builtinOn: true, externalOn: false)
+        p2.diskRead = 1_048_576; p2.diskWrite = 1_048_576
+        let cal = ChipProfile.ScreenCalibration(date: "x", totalKey: "PSTR", points: [[0, 1], [1, 3]])
+        let v = LiveText.vars(recent: [p1, p2], blockIDs: ["cpu_p", "cpu_e", "sram", "gpu"], screen: ScreenModel(calibration: cal, learned: ScreenCurve()), restBase: 1.5)
+        XCTAssertEqual(v["rest"]!, 3.5, accuracy: 1e-9)            // (2×5 + 4×15) / 20
+        XCTAssertEqual(v["rest_load"]!, 2, accuracy: 1e-9)
+        XCTAssertEqual(v["soc"]!, 2.1, accuracy: 1e-9)
+        XCTAssertEqual(v["io"]!, 1.75, accuracy: 1e-9)
+        XCTAssertNil(v["net"]); XCTAssertNil(v["m_cpu"]); XCTAssertNil(v["ssd"])
+        XCTAssertEqual(v["base"], 1); XCTAssertEqual(v["span"], 2)
+        XCTAssertEqual(v["bright_delta"]!, 1, accuracy: 1e-9)
+        XCTAssertNil(LiveText.render(.init(text: "网络 {net|1} MB/s"), english: false, v))
+        XCTAssertEqual(LiveText.render(.init(text: "磁盘 {io|1} MB/s"), english: false, v), "磁盘 1.8 MB/s")
+    }
 }
