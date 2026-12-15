@@ -18,6 +18,7 @@ struct SummaryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            MigrationNote(seconds: engine.window)
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 let span = Self.phrase(engine.window)
                 if let a = engine.average, let w = a.battery {
@@ -136,6 +137,7 @@ struct RankingView: View {
                 Text(T("24 小时", "24 hours")).tag(24); Text(T("7 天", "7 days")).tag(24 * 7); Text(T("30 天", "30 days")).tag(24 * 30)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
+            MigrationNote(seconds: Double(engine.rankHours) * 3600)
             let total = engine.ranking.reduce(0) { $0 + $1.wh }
             Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 4) {
                 GridRow {
@@ -303,4 +305,20 @@ struct AppLabel: View {
 
 func hoursText(_ h: Double) -> String {
     h >= 1 ? String(format: T("%.0f 小时 %02.0f 分", "%.0f h %02.0f min"), h.rounded(.down), (h - h.rounded(.down)) * 60) : String(format: T("%.0f 分钟", "%.0f min"), h * 60)
+}
+
+/// 升级到 0.3 时清掉了旧算法的逐 App 历史：所选时间段早于升级时刻时说明逐 App 的数据从哪天起
+struct MigrationNote: View {
+    @EnvironmentObject var engine: Engine
+    let seconds: Double
+
+    var body: some View {
+        if let m = engine.store?.migratedAt, m > Clock.wall - seconds {
+            let when = Date(timeIntervalSince1970: m).formatted(.dateTime.month().day().hour().minute())
+            Label(T("逐 App 的数据自 \(when) 起：升级到 0.3 时换了分摊算法，旧算法的逐 App 历史清掉了，整机和各模块的历史保留。",
+                    "Per-app data starts at \(when): 0.3 switched to a new way of sharing out power, so per-app history from the old method was cleared. Whole-machine and per-component history is kept."),
+                  systemImage: "info.circle")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
 }
