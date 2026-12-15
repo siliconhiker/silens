@@ -165,7 +165,7 @@
     },
     "PDTR": {
       "label": "适配器输入",
-      "note": "电源适配器输入的功率。用电池时恒为 0；用于判断是否接电源（> 0.5 W）"
+      "note": "电源适配器输入的功率。用电池时恒为 0；大于 0.5 W 时当作接着电源"
     },
     "PPBR": {
       "label": "电池放电（有偏置）",
@@ -263,5 +263,83 @@
     "battery": {
       "pattern": "TB.T"
     }
-  }
+  },
+  "floorDefaults": {
+    "cpu_p": 0.01,
+    "cpu_e": 0.01,
+    "sram": 0.01,
+    "gpu": 0.03,
+    "rest": 1.05,
+    "dram": 0.03
+  },
+  "peaks": {
+    "ipcP": 7.98,
+    "ipcE": 3.95,
+    "aneModelW": 6.09
+  },
+  "restBaseWatts": 1.0,
+  "batteryRatedWh": 49.9,
+  "ui": {
+    "coreNames": {
+      "P": "Firestorm",
+      "E": "Icestorm"
+    },
+    "ipcWidth": {
+      "P": 8,
+      "E": 4
+    },
+    "memBandwidthGBs": 68.25
+  },
+  "liveNotes": [
+    {
+      "title": "「其他」构成",
+      "titleEn": "What “Other” holds",
+      "items": [
+        {
+          "text": "无线芯片（BCM4378，走主轨之外）：Wi-Fi + 蓝牙双开空闲约 0.60 W，仅开 Wi-Fi 约 0.56 W，仅开蓝牙约 0.27 W（双关归零），活跃下载约 0.88 W。",
+          "textEn": "Wireless chip (BCM4378, off the main rail): about 0.60 W idle with Wi-Fi + Bluetooth both on, about 0.56 W with only Wi-Fi, about 0.27 W with only Bluetooth (zero with both off), about 0.88 W while actively downloading."
+        },
+        {
+          "text": "面板驱动（TCON 与行列驱动 IC）：60 Hz 刷像素的常驻电子功耗，约 0.80 W（0% 亮度仍在工作，此时“其他”合计 {base|2} W；仅系统关闭显示器 Display Sleep 才断电，此时主轨之外降至 0.31–0.33 W 为 Wi-Fi 省电待机）。",
+          "textEn": "Panel drivers (TCON and row/column driver ICs): the constant electronics power of refreshing pixels at 60 Hz, about 0.80 W (still running at 0% brightness, when “Other” totals {base|2} W; they only lose power when the system turns the display off via Display Sleep, and then what's left off the main rail drops to 0.31–0.33 W, which is Wi-Fi power-save standby)."
+        },
+        {
+          "text": "屏幕发光（背光 LED）：随亮度滑块变化，当前亮度下较 0% 增加约 {bright_delta|2} W（0% → 100% 增幅约 {span|1} W，40%–50% 之间有一个台阶；键盘背光等不走主轨的小部件也落在此处）。",
+          "textEn": "Screen light (backlight LEDs): changes with the brightness slider; at the current brightness about {bright_delta|2} W above 0% (0% → 100% adds about {span|1} W, with a step between 40% and 50%; keyboard backlight and other small parts off the main rail land here too)."
+        },
+        {
+          "text": "整机睡眠 / 合盖：全部暂停，SiLens 的曲线断成空白；按 pmset -g log 过夜睡眠电量变化折算，平均约 0.05–0.07 W（13.8 小时掉 2%、10.9 小时掉 1%，含定时暗唤醒）。",
+          "textEn": "Sleep / lid closed: everything pauses and SiLens curves go blank; from overnight battery changes in pmset -g log it averages about 0.05–0.07 W (2% over 13.8 hours, 1% over 10.9 hours, including scheduled dark wakes)."
+        }
+      ]
+    },
+    {
+      "title": "「主轨其余」构成",
+      "titleEn": "What “Rest of main rail” holds",
+      "lead": {
+        "text": "主电源轨减去各路有读数的部件，当前 {rest|2} W = 亮屏基础开销约 {rest_base|1} W + 随负载部分约 {rest_load|2} W：",
+        "textEn": "Main rail minus every part with a reading, now {rest|2} W = screen-on base overhead of about {rest_base|1} W + a load-dependent part of about {rest_load|2} W:"
+      },
+      "items": [
+        {
+          "text": "主板/PMIC 底座：约 0.35–0.45 W（系统仍在运行、仅关闭显示器 Display Sleep 时主轨 PMVC 降至 0.36–0.45 W，非合盖睡眠；含 SoC 外板载芯片/PMIC 静态电流、SSD 待机与内存自刷新）。",
+          "textEn": "Board/PMIC floor: about 0.35–0.45 W (with the Mac still running and only the display off via Display Sleep, the main rail PMVC drops to 0.36–0.45 W; this isn't lid-closed sleep; includes quiescent current of board chips/PMIC outside the SoC, SSD standby and memory self-refresh)."
+        },
+        {
+          "text": "片上未单列模块（PMP 免 root 实时模型，当前合计 {pmp_sum|2} W）：片上互连 SOC_REST {pmp_soc|2} W · SoC 显示引擎 DISP {pmp_disp|2} W · GPU 缓存 {pmp_gsram|2} W · 媒体引擎 {pmp_media|2} W（亮屏常驻，连降压损耗约 0.5–0.6 W）。",
+          "textEn": "On-chip blocks without their own rail (PMP live model, no root needed, now {pmp_sum|2} W in total): on-chip fabric SOC_REST {pmp_soc|2} W · SoC display engine DISP {pmp_disp|2} W · GPU cache {pmp_gsram|2} W · media engine {pmp_media|2} W (always on while the screen is on; about 0.5–0.6 W including step-down loss).",
+          "elseText": "片上未单列模块：亮屏常驻约 0.45–0.55 W（含片上互连 SOC_REST、SoC 显示引擎 DISP、GPU 缓存与媒体引擎，连降压损耗约 0.5–0.6 W）。",
+          "elseTextEn": "On-chip blocks without their own rail: about 0.45–0.55 W while the screen is on (on-chip fabric SOC_REST, SoC display engine DISP, GPU cache and media engine; about 0.5–0.6 W including step-down loss)."
+        },
+        {
+          "text": "VRM 降压损耗与未传感域：PMVC（3.8 V）降压到 CPU/GPU（0.4–1.0 V）的转换损耗，随已测各路（{soc|2} W）增长，单路阶跃约 25%、混合负载约 25–40%（当前估算约 {soc_x025|2}–{soc_x040|2} W）。",
+          "textEn": "VRM step-down loss and unsensed domains: the conversion loss of stepping PMVC (3.8 V) down to CPU/GPU (0.4–1.0 V), growing with the measured rails ({soc|2} W); about 25% for a single-rail step and 25–40% under mixed load (now estimated at about {soc_x025|2}–{soc_x040|2} W)."
+        },
+        {
+          "text": "SSD 未单列部分：PR6b（2.59 V，当前 {ssd|2} W）已单列为 SSD (NAND) 闪存轨；持续满速读写（~2.6–3.0 GB/s）时 SSD 控制器与转换损耗还会在此多出约 1.8 W（空闲 ≈ 0 W）。",
+          "textEn": "SSD parts without their own rail: PR6b (2.59 V, now {ssd|2} W) is already listed separately as the SSD (NAND) flash rail; during sustained full-speed reads and writes (~2.6–3.0 GB/s) the SSD controller and conversion loss add about 1.8 W more here (≈ 0 W idle)."
+        }
+      ]
+    }
+  ]
 }

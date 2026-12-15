@@ -57,9 +57,9 @@ switch args.first ?? "info" {
 case "coalitions":
     let secs = args.count > 1 ? Double(args[1]) ?? 5 : 5
     guard Coalitions.available else { fail("这个系统没有 coalition_info_resource_usage。") }
-    let a = Coalitions.snapshot()
+    let a = Coalitions.snapshot(), busyA = CPUTopology.busySeconds()
     Thread.sleep(forTimeInterval: secs)
-    let b = Coalitions.snapshot()
+    let b = Coalitions.snapshot(), busyB = CPUTopology.busySeconds()
     let dt = b.t - a.t
     var rows: [[String: Any]] = []
     for (cid, u) in b.usage {
@@ -73,7 +73,12 @@ case "coalitions":
                      "gpu_pct": 100 * d.gpuTime / dt, "idle_wakeups_s": d.idleWakeups / dt, "mem_gb": d.footprint / 1073741824])
     }
     rows.sort { ($0["cpu_pct"] as! Double) > ($1["cpu_pct"] as! Double) }
-    print(json(["dt": dt, "groups": rows]))
+    // 对账：各组 CPU 时间之和应接近各核忙碌时间之和（新出现、已消失的组没算进来，会略少）
+    var sumCPU = 0.0, sumP = 0.0
+    for (cid, u) in b.usage { if let p = a.usage[cid] { let d = u.minus(p); sumCPU += d.cpuTime; sumP += d.cpuPTime } }
+    var check: [String: Double] = ["groups_cpu_s": sumCPU, "groups_p_s": sumP]
+    if let x = busyA, let y = busyB { check["busy_p_s"] = y.p - x.p; check["busy_e_s"] = y.e - x.e }
+    print(json(["dt": dt, "check": check, "groups": rows]))
 case "ioreport":
     let secs = args.count > 1 ? Double(args[1]) ?? 5 : 5
     let prof = ChipRegistry.profile(for: machine)

@@ -76,6 +76,50 @@ public struct ChipProfile: Codable, Sendable {
         }
     }
 
+    /// 各路底数的初值，W：cpu_p cpu_e sram gpu rest dram。还没有足够的真正空闲样本时用，绝不拿忙碌样本凑
+    public var floorDefaults: [String: Double]?
+    /// IPC 实测峰值（ipcP、ipcE）、ANE 跑满时的模型功率（aneModelW）
+    public var peaks: [String: Double]?
+    /// “主轨其余”里的基础开销，W
+    public var restBaseWatts: Double?
+    /// 整机读数的不确定度，W
+    public var totalUncertaintyWatts: Double?
+    /// 电池额定能量，Wh。剩余能量 = 剩余容量 × 额定 Wh ÷ 设计容量
+    public var batteryRatedWh: Double?
+    /// 界面上提示文字用的数（和看板 chips/<芯片>/profile.json 的 ui 同一份）
+    public var ui: UI?
+    /// 分解树下方的说明条，带实时数值（语法见 LiveText）
+    public var liveNotes: [LiveNote]?
+
+    public struct UI: Codable, Sendable {
+        /// P、E 两种核的名字（如 Super / Efficiency）
+        public var coreNames: [String: String]?
+        /// P、E 核每周期最多发射几条指令
+        public var ipcWidth: [String: Double]?
+        /// 内存理论带宽，GB/s
+        public var memBandwidthGBs: Double?
+    }
+
+    /// 一组说明：标题，可选的引言，若干条
+    public struct LiveNote: Codable, Sendable {
+        public var title: String
+        public var titleEn: String?
+        public var lead: LiveItem?
+        public var items: [LiveItem]
+    }
+
+    /// 一条说明。text 里有变量读不到时，改用 elseText；没有 elseText 就整条不显示
+    public struct LiveItem: Codable, Sendable {
+        public var text: String
+        public var textEn: String?
+        public var elseText: String?
+        public var elseTextEn: String?
+
+        public init(text: String, textEn: String? = nil, elseText: String? = nil, elseTextEn: String? = nil) {
+            self.text = text; self.textEn = textEn; self.elseText = elseText; self.elseTextEn = elseTextEn
+        }
+    }
+
     /// 当前系统用得上的 CLPC 通道号
     public var clpcForThisOS: CLPC? {
         let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
@@ -94,6 +138,8 @@ public struct ChipProfile: Codable, Sendable {
     public struct KeyNote: Codable, Sendable {
         public var label: String
         public var note: String
+        public var labelEn: String?
+        public var noteEn: String?
     }
 
     public struct ACInputLoss: Codable, Sendable {
@@ -123,8 +169,10 @@ public struct ChipProfile: Codable, Sendable {
         public var source: String
         /// 分摊到 App 时这一路按什么分：cpu_p / cpu_e / cpu_shared / gpu。不填就不分到 App
         public var role: Role?
-        /// 归属是怎么对出来的，鼠标悬停时显示
+        /// 归属是怎么对出来的，鼠标悬停时显示。纯文本
         public var note: String?
+        public var nameEn: String?
+        public var noteEn: String?
     }
 
     public enum Role: String, Codable, Sendable, CaseIterable {
@@ -143,6 +191,9 @@ public struct ChipProfile: Codable, Sendable {
         public var restSub: String?
         public var outsideSub: String?
         public var offSub: String?
+        // 英文（0.3 起），纯文本
+        public var restEn: String?, offEn: String?, totalEn: String?
+        public var mainSubEn: String?, restSubEn: String?, outsideSubEn: String?, offSubEn: String?
     }
 
     public struct ScreenCalibration: Codable, Sendable {

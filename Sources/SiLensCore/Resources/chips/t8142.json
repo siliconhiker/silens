@@ -264,5 +264,78 @@
     "battery": {
       "pattern": "TB.T"
     }
-  }
+  },
+  "floorDefaults": {
+    "cpu_p": 0.03,
+    "cpu_e": 0.03,
+    "sram": 0.015,
+    "gpu": 0.0,
+    "rest": 1.34,
+    "dram": 0.07
+  },
+  "peaks": {
+    "ipcP": 10.0,
+    "ipcE": 5.96,
+    "aneModelW": 6.85
+  },
+  "restBaseWatts": 1.1,
+  "totalUncertaintyWatts": 0.3,
+  "batteryRatedWh": 53.8,
+  "ui": {
+    "coreNames": {
+      "P": "Super",
+      "E": "Efficiency"
+    },
+    "ipcWidth": {
+      "P": 10,
+      "E": 6
+    },
+    "memBandwidthGBs": 153.6
+  },
+  "liveNotes": [
+    {
+      "title": "「其他」构成",
+      "titleEn": "What “Other” holds",
+      "items": [
+        {
+          "text": "屏幕发光（背光 LED）：随亮度滑块变化，当前亮度下较最暗增加约 {bright_delta|2} W（最暗 → 100% 增幅约 {span|1} W，40%–50% 之间有一个台阶）。",
+          "textEn": "Screen light (backlight LEDs): changes with the brightness slider; at the current brightness about {bright_delta|2} W above the lowest (lowest → 100% adds about {span|1} W, with a step between 40% and 50%)."
+        },
+        {
+          "text": "① 亮度调到最暗（屏幕还亮着，系统醒着）：背光在最低档，面板驱动（TCON、行列驱动 IC）仍在 60 Hz 工作，两者分不开，“其他”约 {base|2} W。",
+          "textEn": "① Brightness at lowest (screen still on, Mac awake): the backlight is at its lowest step and the panel drivers (TCON, row and column driver ICs) still run at 60 Hz; the two can't be separated, and “Other” is about {base|2} W."
+        },
+        {
+          "text": "② 关闭显示器（Display Sleep，系统还醒着，后台下载、采样照跑）：背光和面板驱动一并断电，“其他”约为 0；这时主轨 PMVC 约 1.3–1.7 W，整机约 1.9–2.3 W（用电池实测，无线在主轨里）。",
+          "textEn": "② Display off (Display Sleep; the Mac stays awake and background downloads and sampling keep running): backlight and panel drivers both lose power and “Other” is about 0; the main rail PMVC is then about 1.3–1.7 W and the whole Mac about 1.9–2.3 W (measured on battery; wireless is on the main rail)."
+        },
+        {
+          "text": "③ 整机睡眠 / 合盖：全部暂停，SiLens 的曲线会断成空白，读不到功率；按系统睡眠日志里的电量变化折算，平均约 0.13–0.17 W（16.6 小时掉 4%，9.2 小时掉 3%，含定时的暗唤醒）。",
+          "textEn": "③ Sleep / lid closed: everything pauses and SiLens curves go blank, with no power readings; from battery changes in the system sleep log it averages about 0.13–0.17 W (4% over 16.6 hours, 3% over 9.2 hours, including scheduled dark wakes)."
+        },
+        {
+          "text": "键盘背光等小部件：不走主轨的负载落在此处，键盘背光调到最亮约多 0.5–0.6 W。无线芯片不在这里，见下一行。",
+          "textEn": "Keyboard backlight and other small parts: loads not on the main rail land here; keyboard backlight at full adds about 0.5–0.6 W. The wireless chip isn't here; see the next row."
+        }
+      ]
+    },
+    {
+      "title": "「主轨其余」构成",
+      "titleEn": "What “Rest of main rail” holds",
+      "lead": {
+        "text": "主电源轨减去各路有读数的部件，当前 {rest|2} W = 基础开销约 {rest_base|1} W + 随负载部分约 {rest_load|2} W。里面的东西没有单独的传感器，下面各项是推断，分不开：",
+        "textEn": "Main rail minus every part with a reading, now {rest|2} W = base overhead of about {rest_base|1} W + a load-dependent part of about {rest_load|2} W. Nothing in here has its own sensor; the items below are inferred and can't be separated:"
+      },
+      "items": [
+        {
+          "text": "基础开销（约 {rest_base|1} W，机器醒着就有，不随 CPU、GPU、内存负载变；由历史数据拟合外推，散布约 ±0.5 W）主要是：SoC 里没有单独读数的模块（显示引擎、常开区、片上互连，芯片自报约 0.2–0.3 W）；无线芯片（苹果 N1，驱动 AppleCentauriAlpha/Beta，在主轨上，空闲时 Wi-Fi、蓝牙各不超过约 0.2 W，两个都关最多省 0.1–0.3 W）；SSD 待机（这台 Air 没装这一路的电流检测，读不出来）；主板常驻小部件（电源管理芯片静态电流、USB-C/雷电控制器）；降压转换的固定损耗。",
+          "textEn": "Base overhead (about {rest_base|1} W, present whenever the Mac is awake and unchanged by CPU, GPU or memory load; extrapolated from a fit to past data, scatter about ±0.5 W), mainly: SoC blocks without their own reading (display engine, always-on region, on-chip fabric; the chip reports about 0.2–0.3 W); the wireless chip (Apple N1, drivers AppleCentauriAlpha/Beta, on the main rail; idle Wi-Fi and Bluetooth each under about 0.2 W, and turning both off saves at most 0.1–0.3 W); SSD standby (this Air has no current sensing on that rail); always-on board parts (power management chip quiescent current, USB-C/Thunderbolt controllers); and fixed step-down conversion loss."
+        },
+        {
+          "text": "随负载部分：降压转换损耗（主轨 3.8 V 降到各路核心电压时损失的那一截，SoC 功耗每多 1 W 约多 0.4 W，负载高了变平），加上 SSD 读写和无线传数据时多出来的功耗。当前磁盘 {io|1} MB/s，网络 {net|1} MB/s。",
+          "textEn": "Load-dependent part: step-down conversion loss (what's lost bringing the 3.8 V main rail down to each core voltage; about 0.4 W more for every extra 1 W of SoC power, flattening at high load), plus extra power from SSD reads and writes and wireless traffic. Disk is now {io|1} MB/s, network {net|1} MB/s."
+        }
+      ]
+    }
+  ]
 }
