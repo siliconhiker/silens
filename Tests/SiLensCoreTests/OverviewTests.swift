@@ -24,3 +24,32 @@ final class OverviewTests: XCTestCase {
         for t in [clamp, busy, quiet] { XCTAssertNil(t.en.range(of: "\\p{Han}", options: .regularExpression)) }
     }
 }
+
+final class ThermalSeriesTests: XCTestCase {
+    private func sample(_ ts: Double, level: Int, p: Double) -> ThermalSeries.Sample {
+        .init(ts: ts, dt: 5, level: level, v: [.pGHz: p])
+    }
+
+    func testBucketsWeightAndGaps() {
+        let s = [sample(5, level: 0, p: 1), sample(10, level: 2, p: 3), sample(95, level: 0, p: 2)]
+        let b = ThermalSeries.buckets(s, from: 0, to: 100, count: 4)
+        XCTAssertEqual(b.count, 4)
+        XCTAssertEqual(b[0]?.v[.pGHz] ?? 0, 2, accuracy: 1e-9)
+        XCTAssertEqual(b[0]?.level, 2)          // 一格里取最高等级
+        XCTAssertNil(b[1]); XCTAssertNil(b[2])  // 没数据的格子是空白
+        XCTAssertEqual(b[3]?.v[.pGHz] ?? 0, 2, accuracy: 1e-9)
+    }
+
+    func testLevelStatsMergePointsAndMinutes() {
+        var m = Store.Minute()
+        m.awake = 60
+        m.lv["1"] = [60, 30, 30 * 3.0, 30 * 3.5, 30, 60 * 8]
+        let stats = ThermalSeries.levelStats(points: [], minutes: [m, m], blockIDs: [], nP: 4)
+        XCTAssertEqual(stats.count, 1)
+        XCTAssertEqual(stats[0].level, 1)
+        XCTAssertEqual(stats[0].seconds, 120)
+        XCTAssertEqual(stats[0].fullGHz ?? 0, 3.0, accuracy: 1e-9)
+        XCTAssertEqual(stats[0].fullCap ?? 0, 3.5, accuracy: 1e-9)
+        XCTAssertEqual(stats[0].watts ?? 0, 8, accuracy: 1e-9)
+    }
+}

@@ -59,6 +59,18 @@ struct RootView: View {
                 NSApp.windows.first(where: { $0.canBecomeMain })?.setContentSize(NSSize(width: sz[0], height: sz[1]))
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                // SILENS_SNAPSHOT_SCROLL=0…1：把内容区滚到这个位置（窗口高不过屏幕，长页面靠这个拍下半截）
+                if let f = Double(env["SILENS_SNAPSHOT_SCROLL"] ?? ""), let root = NSApp.windows.first(where: { $0.canBecomeMain })?.contentView {
+                    func scrollViews(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrollViews) }
+                    if let sv = scrollViews(root).max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }),
+                       let doc = sv.documentView {
+                        let y = max(0, doc.frame.height - sv.contentView.bounds.height) * f
+                        sv.contentView.scroll(to: NSPoint(x: 0, y: doc.isFlipped ? y : doc.frame.height - sv.contentView.bounds.height - y))
+                        sv.reflectScrolledClipView(sv.contentView)
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
                 guard let view = NSApp.windows.first(where: { $0.canBecomeMain })?.contentView,
                       let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(2) }
                 view.cacheDisplay(in: view.bounds, to: rep)

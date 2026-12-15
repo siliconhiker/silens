@@ -34,9 +34,14 @@ final class Engine: ObservableObject {
     @Published var points: [PointRow] = []
     @Published var battery: Battery.State?
     @Published var thermalSince: Double?
+    // 散热与降频：曲线的格子（时间窗切成 n 格）、各等级下的表现、最近的等级变化
+    @Published var thermalBuckets: [ThermalSeries.Bucket?] = []
+    @Published var thermalRange: ClosedRange<Double> = 0...1
+    @Published var levelStats: [ThermalSeries.LevelStat] = []
+    @Published var thermalEvents: [Store.ThermalEvent] = []
     /// 侧栏选中的页，下次打开还停在这一页
     @Published var page: Page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .overview {
-        didSet { UserDefaults.standard.set(page.rawValue, forKey: "page") }
+        didSet { UserDefaults.standard.set(page.rawValue, forKey: "page"); refresh(force: true) }
     }
 
     struct Average {
@@ -60,6 +65,8 @@ final class Engine: ObservableObject {
     static let windows: [Double] = [900, 3600, 21_600, 86_400, 604_800]
     /// 原始行（6 小时）之前的部分从分钟表现取；分钟表每 5 分钟重读一次
     private var older: [PowerRow] = []
+    /// 和 older 同一次查出来的分钟表，散热曲线和等级表用
+    private var olderMinutes: [Int: Store.Minute] = [:]
     private var olderAt = -1e9
     /// 当前时间窗里的全部行：6 小时以内是 30 秒一行，更早的是 1 分钟一行（没有逐 App 记录）
     private(set) var history: [PowerRow] = []
@@ -108,6 +115,7 @@ final class Engine: ObservableObject {
         points = recorder.points(since: now - 900)
         battery = b
         thermalSince = recorder.thermalChanges.last?.ts
+        if page == .power { refreshThermal(now: now) }
         chart = ChartBucket.make(rows: history, window: window, parts: parts.count)
         let t1 = rows.last?.ts ?? now
         jumps = Attribution.jumps(history, since: t1 - window)
@@ -145,6 +153,7 @@ final class Engine: ObservableObject {
             let ids = profile.blockIDs
             let ms = recorder.minutes(from: Int((now - window) / 60), to: Int(firstRaw / 60))
             older = ms.keys.sorted().compactMap { ms[$0]?.asRow(minute: $0, blockIDs: ids) }
+            olderMinutes = ms
         }
         return older.filter { $0.ts <= firstRaw }
     }
@@ -161,6 +170,21 @@ final class Engine: ObservableObject {
             let a = store.averagePower(hours: Int(avgWindow / 3600), now: Clock.wall)
             average = Average(battery: a.batteryS >= 300 ? a.battery : nil, batteryS: a.batteryS, all: a.all)
         }
+    }
+
+    /// 散热曲线和等级表：6 小时以内用点，更早的用分钟表（和功耗堆叠图同一个时间窗）
+    func refreshThermal(now: Double) {
+        let ids = profile?.blockIDs ?? []
+        let t0 = now - window
+        let pts = recorder.points(since: t0)
+        let firstPt = pts.first.map { $0.ts - $0.dt } ?? now
+        let mins = t0 < firstPt - 60 ? olderMinutes.filter { Double($0.key + 1) * 60 <= firstPt && Double($0.key) * 60 >= t0 - 60 } : [:]
+        let samples = mins.keys.sorted().compactMap { ThermalSeries.sample(minute: $0, mins[$0]!) } + pts.map { ThermalSeries.sample($0, blockIDs: ids) }
+        thermalRange = t0...now
+        thermalBuckets = ThermalSeries.buckets(samples, from: t0, to: now, count: 240)
+        levelStats = ThermalSeries.levelStats(points: pts, minutes: Array(mins.values), blockIDs: ids,
+                                              nP: CPUTopology.kinds.values.filter { $0 == .p }.count)
+        thermalEvents = Array(recorder.thermalEvents(since: now - 7 * 86400).suffix(8).reversed())
     }
 
     /// 最近 sec 秒里点的某一项按 dt 加权的平均；没有数时为 nil

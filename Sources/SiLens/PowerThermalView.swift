@@ -1,7 +1,7 @@
 import SiLensCore
 import SwiftUI
 
-/// 第二页“功耗、散热与降频”的功耗部分：分解树、说明、堆叠图、跳变和归因。散热部分在第 9 步加
+/// 第二页“功耗、散热与降频”：上半是功耗（分解树、说明、堆叠图、跳变和归因），下半是散热与降频（ThermalView.swift）
 struct PowerThermalView: View {
     @EnvironmentObject var engine: Engine
 
@@ -16,6 +16,8 @@ struct PowerThermalView: View {
             ChartView()
             JumpsBar()
             if let c = engine.comparison { AttributionView(c: c) }
+            Divider().padding(.vertical, 6)
+            ThermalSection()
         }
     }
 
