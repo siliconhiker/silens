@@ -51,9 +51,11 @@ final class BreakdownTests: XCTestCase {
         // 接电源 20 W：输入损耗 0.07 × (20 − 6) = 0.98 W；USB 有设备：升压损耗 0.55 W
         let a = Breakdown.lossEstimates(total: 20, off: 4, usb: 1.0, src: 1, profile: m5)
         XCTAssertEqual(a.ac, 0.98, accuracy: 1e-9); XCTAssertEqual(a.usb, 0.55, accuracy: 1e-9)
-        // 用电池、没接设备：都是 0；正在充电：输入损耗不拆
+        // 用电池、没接设备：都是 0
         XCTAssertEqual(Breakdown.lossEstimates(total: 20, off: 4, usb: 0, src: 0, profile: m5).ac, 0)
-        XCTAssertEqual(Breakdown.lossEstimates(total: 20, off: 4, usb: 0, src: 2, profile: m5).ac, 0)
+        // 正在充电（0.3 起和看板一致）：按整机和适配器输入里大的估算，0.07 × (50 − 6) = 3.08，被“其他” 4 W 封住前不缩
+        XCTAssertEqual(Breakdown.lossEstimates(total: 20, off: 4, usb: 0, src: 2, acIn: 50, profile: m5).ac, 3.08, accuracy: 1e-9)
+        XCTAssertEqual(Breakdown.lossEstimates(total: 20, off: 4, usb: 0, src: 2, profile: m5).ac, 0.98, accuracy: 1e-9)
         // 合计不超过“其他”本身
         let c = Breakdown.lossEstimates(total: 30, off: 1, usb: 1.0, src: 1, profile: m5)
         XCTAssertEqual(c.ac + c.usb, 1, accuracy: 1e-9)

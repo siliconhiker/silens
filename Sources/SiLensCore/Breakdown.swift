@@ -22,11 +22,12 @@ public struct Breakdown: Sendable, Equatable {
     public var railsOther: Double
     public var rest: Double
 
-    /// 主轨之外的两份估算损耗：接电源（不在充电）时的输入端转换损耗、USB-C 口上有设备时的升压损耗。
-    /// 都没有传感器，按芯片配置里的经验值估算；两者合计不超过“整机 − 主轨 − USB”本身。返回（升压损耗，输入损耗）
-    public static func lossEstimates(total: Double, off: Double, usb: Double, src: Int, profile: ChipProfile) -> (usb: Double, ac: Double) {
+    /// 主轨之外的两份估算损耗：接着电源（src ≠ 0，正在充电也算）时的输入端转换损耗、USB-C 口上有设备时的升压损耗。
+    /// 都没有传感器，按芯片配置里的经验值估算；两者合计不超过“整机 − 主轨 − USB”本身（“其他”为负时都是 0）。
+    /// 充电时适配器输入大于整机（多出的是充进电池的），输入损耗按两者里大的估算。和看板 pwSummary 同一个算法。返回（升压损耗，输入损耗）
+    public static func lossEstimates(total: Double, off: Double, usb: Double, src: Int, acIn: Double? = nil, profile: ChipProfile) -> (usb: Double, ac: Double) {
         var ac = 0.0, boost = 0.0
-        if src == 1, let l = profile.acInputLoss { ac = max(0, l.perWatt * (total - l.freeBelowWatts)) }
+        if src != 0, let l = profile.acInputLoss { ac = max(0, l.perWatt * (max(total, acIn ?? 0) - l.freeBelowWatts)) }
         if usb > 0.05, let b = profile.usbBoostLossWatts { boost = b }
         let sum = ac + boost
         guard sum > 0 else { return (0, 0) }

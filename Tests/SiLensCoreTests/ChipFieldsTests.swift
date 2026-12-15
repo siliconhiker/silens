@@ -83,3 +83,114 @@ final class ChipFieldsTests: XCTestCase {
         XCTAssertEqual(Thermal.pick(palm, smc: ["TPSP": 30]) { nil }, ["TPSP": 30])
     }
 }
+
+final class SystemStatsTests: XCTestCase {
+    func testMemorySpeculativeOnce() {
+        // free_count 1000 里有 200 页推测读入，external 3000 也含这 200 页
+        let c = SystemStats.VMCounts(free: 1000, speculative: 200, internalPages: 5000, external: 3000, purgeable: 100, wired: 700, compressor: 400)
+        let m = SystemStats.memory(c, pageSize: 1_073_741_824)          // 每页 1 GB，好算
+        XCTAssertEqual(m.free, 800); XCTAssertEqual(m.app, 4900); XCTAssertEqual(m.cached, 3100)
+        XCTAssertEqual(m.available, 3900); XCTAssertEqual(m.used, 6000)
+        // 五段之和 = free + cached + app + wired + compressed，推测页只算一次（在 external 里）
+        XCTAssertEqual(m.app + m.wired + m.compressed + m.cached + m.free, 4900 + 700 + 400 + 3100 + 800)
+    }
+
+    func testNetWrapAndFilter() {
+        XCTAssertEqual(SystemStats.delta32(0x100, 0xFFFF_FF00), 512)
+        XCTAssertTrue(SystemStats.isCounted(interface: "en0"))
+        for n in ["lo0", "utun0", "awdl0", "llw0", "bridge0"] { XCTAssertFalse(SystemStats.isCounted(interface: n)) }
+        let d = SystemStats.netDelta(["en0": (rx: 0x100, tx: 10), "en5": (rx: 5, tx: 5)], ["en0": (rx: 0xFFFF_FF00, tx: 4)])
+        XCTAssertEqual(d.rx, 512); XCTAssertEqual(d.tx, 6)
+    }
+}
+
+final class PowerSegmentsTests: XCTestCase {
+    let m5 = ChipRegistry.loadAll().first { $0.id == "t8142" }!
+    let fl = ["cpu_p": 0.03, "cpu_e": 0.04, "sram": 0.015, "gpu": 0.01, "dram": 0.07, "rest": 1.34]
+
+    func input(src: Int, usb: Double = 0, acIn: Double? = nil) -> PowerSegments.Input {
+        // 主轨 = 各路 + 主轨其余；整机 = 主轨 + USB + 其他
+        let blocks = ["cpu_p": 1.2, "cpu_e": 0.3, "sram": 0.2, "gpu": 0.5, "dram": 0.4]
+        let main = blocks.values.reduce(0, +) + 0.1 + 1.8
+        return .init(total: main + usb + 2.0, blocks: blocks, railsOther: 0.1, rest: 1.8, off: 2.0, usb: usb, acIn: acIn, src: src)
+    }
+
+    func testThreeSegmentsSumToTotal() {
+        for (src, usb, ac) in [(0, 0.0, nil), (1, 1.5, nil), (2, 0.0, 40.0)] as [(Int, Double, Double?)] {
+            let i = input(src: src, usb: usb, acIn: ac)
+            let o = PowerSegments.split(i, floors: fl, profile: m5)
+            XCTAssertEqual(o.base + o.load + o.external, i.total, accuracy: 1e-9, "src \(src)")
+            XCTAssertLessThanOrEqual(o.usbLoss + o.acLoss, i.off + 1e-12)
+            XCTAssertGreaterThanOrEqual(o.screen, 0)
+        }
+        // 用电池：没有损耗
+        let b = PowerSegments.split(input(src: 0), floors: fl, profile: m5)
+        XCTAssertEqual(b.acLoss, 0); XCTAssertEqual(b.screen, 2.0)
+        // 充电：按适配器输入估算
+        let c = PowerSegments.split(input(src: 2, acIn: 30), floors: fl, profile: m5)
+        XCTAssertEqual(c.acLoss, 0.07 * (30 - 6), accuracy: 1e-9)
+    }
+}
+
+final class GroupsSummaryTests: XCTestCase {
+    func testKernelGoesToRest() {
+        typealias G = GroupsSummary.Group
+        let gs = [G(key: "a", name: "A", visible: true, cpuPct: 50, gpuPct: 10, aneW: 0, instructions: 3e9, cycles: 1e9, pInstructions: 2e9, pCycles: 5e8, idleWakeupsPerSec: 20),
+                  G(key: "b", name: "B", visible: false, cpuPct: 30, gpuPct: 0, aneW: 0.1, instructions: 1e6, cycles: 1e6, pInstructions: 0, pCycles: 0, idleWakeupsPerSec: 5)]
+        let o = GroupsSummary.run(gs, totalCPUPct: 90)
+        XCTAssertEqual(o.visible.cpuPct, 50); XCTAssertEqual(o.rest.cpuPct, 40); XCTAssertEqual(o.rest.groupsCPUPct, 30)
+        XCTAssertEqual(o.visible.ipcP, 4); XCTAssertEqual(o.visible.ipcE, 2)
+        XCTAssertNil(o.rest.ipcE)                                    // 周期太少
+        XCTAssertEqual(o.visible.topKey, "a"); XCTAssertEqual(o.gpuPct, 10)
+    }
+}
+
+final class ClassifyTests: XCTestCase {
+    func app(cpu: Double = 100, peak: Double = 90, ps: Double? = 0.8, ipcP: Double? = 2.0, ipcE: Double? = 1.2,
+             page: Double = 0, pins: Double = 0, sched: Double = 0) -> Classify.App {
+        Classify.App(cpuPct: cpu, peakProcPct: peak, pShare: ps, ipc: nil, ipcP: ipcP, ipcE: ipcE, ghz: nil, pagewaitPct: page, pageinsPerSec: pins, schedWait: sched)
+    }
+    func label(_ v: Classify.Verdict) -> String { v.label.zh }
+
+    func testRulesHitAndMiss() {
+        XCTAssertEqual(label(Classify.app(app(peak: 70, ps: 0.14))), "压在 E 核")
+        XCTAssertNotEqual(label(Classify.app(app(peak: 70, ps: 0.15))), "压在 E 核")
+        XCTAssertEqual(label(Classify.app(app(ps: 0.5, ipcP: 0.9, ipcE: 0.8))), "疑似访存受限")
+        XCTAssertNotEqual(label(Classify.app(app(ps: 0.5, ipcP: 1.0, ipcE: 0.8))), "疑似访存受限")
+        XCTAssertEqual(label(Classify.app(app(cpu: 1.9, peak: 1))), "空闲")
+        XCTAssertNotEqual(label(Classify.app(app(cpu: 2.0, peak: 1))), "空闲")
+        XCTAssertEqual(label(Classify.app(app(page: 5.1))), "换页等待")
+        XCTAssertEqual(label(Classify.app(app(pins: 51), memPressure: 2)), "换页等待")
+        XCTAssertNotEqual(label(Classify.app(app(pins: 51), memPressure: 1)), "换页等待")
+        XCTAssertEqual(label(Classify.app(app(sched: 0.31))), "排队等核")
+        XCTAssertNotEqual(label(Classify.app(app(cpu: 20, sched: 0.31))), "排队等核")
+        XCTAssertEqual(label(Classify.app(app(cpu: 79, peak: 39))), "轻载")
+        XCTAssertNotEqual(label(Classify.app(app(cpu: 80, peak: 39))), "轻载")
+        XCTAssertEqual(label(Classify.app(app(ipcP: 3.0))), "计算密集")
+        XCTAssertEqual(label(Classify.app(app(ipcP: 1.3))), "低 IPC")
+        XCTAssertEqual(label(Classify.app(app(ipcP: 2.0))), "混合")
+        XCTAssertEqual(label(Classify.app(app(ipcP: nil))), "活跃")
+        XCTAssertTrue(Classify.app(app(peak: 70, ps: 0.1), clampEGHz: 0.97).why.zh.contains("停用了整个 P 簇"))
+    }
+
+    func testSystemGroups() {
+        // 系统行不走三条逐进程规则，用周期数之比当 P 核占比
+        XCTAssertEqual(Classify.group(.init(cpuPct: 1, pCycleShare: nil, ipc: nil, ipcP: nil, ipcE: nil)).label.zh, "空闲")
+        XCTAssertEqual(Classify.group(.init(cpuPct: 70, pCycleShare: 0.1, ipc: nil, ipcP: nil, ipcE: 1)).label.zh, "压在 E 核")
+        XCTAssertEqual(Classify.group(.init(cpuPct: 39, pCycleShare: 0.6, ipc: nil, ipcP: 2, ipcE: nil)).label.zh, "轻载")
+        XCTAssertEqual(Classify.group(.init(cpuPct: 50, pCycleShare: 0.6, ipc: nil, ipcP: 3.1, ipcE: nil)).label.zh, "计算密集")
+        XCTAssertTrue(Classify.group(.init(cpuPct: 50, pCycleShare: 0.6, ipc: nil, ipcP: 3.1, ipcE: nil)).why.zh.hasSuffix("疑似访存受限"))
+    }
+}
+
+final class GroupClassTests: XCTestCase {
+    func testBoundaries() {
+        XCTAssertEqual(GroupClass.of(uids: [0, 501], currentUID: 501), .user)
+        XCTAssertEqual(GroupClass.of(uids: [502], currentUID: 501), .otherUser)
+        XCTAssertEqual(GroupClass.of(uids: [500], currentUID: 501), .otherUser)
+        XCTAssertEqual(GroupClass.of(uids: [499], currentUID: 501), .system)
+        XCTAssertEqual(GroupClass.of(uids: [GroupClass.nobody], currentUID: 501), .system)
+        XCTAssertEqual(GroupClass.of(uids: [502], currentUID: 501, names: ["WindowServer"]), .system)
+        XCTAssertEqual(GroupClass.of(uids: [], currentUID: 501), .system)
+    }
+}
