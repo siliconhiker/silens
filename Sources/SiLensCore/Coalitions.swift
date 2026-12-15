@@ -105,3 +105,34 @@ public enum Coalitions {
         return Snapshot(members: members, usage: usage, t: Clock.uptime)
     }
 }
+
+/// 应用组累计账 -> 每个周期的增量（方案 §2.3）。应用组 id 开机起单调递增：
+/// - 第一次、重建基线后的第一次：只记基线，不出增量（睡前攒了几小时的能耗不会灌进一个周期）
+/// - 上次见过的组：这次 − 上次（计数回退取 0）
+/// - id 比上次见过的最大 id 还大：这个周期里新建的，从 0 计
+/// - id 不大却不在上次的快照里（枚举时的竞争）：只记基线
+/// - 上次有这次没有（整组退出）：最后一段读不到，留在电源轨读数里，落进“未列出”
+public struct CoalitionTracker: Sendable {
+    private var last: [UInt64: CoalitionUsage]?
+    private var maxSeen: UInt64 = 0
+
+    public init() {}
+
+    /// 下一次只记基线（睡眠唤醒后）
+    public mutating func dropBaseline() { last = nil }
+
+    /// 喂一份累计值，返回这一周期各组的增量；只记基线时返回 nil
+    public mutating func feed(_ usage: [UInt64: CoalitionUsage]) -> [UInt64: CoalitionUsage]? {
+        defer {
+            last = usage
+            maxSeen = max(maxSeen, usage.keys.max() ?? 0)
+        }
+        guard let prev = last else { return nil }
+        var out: [UInt64: CoalitionUsage] = [:]
+        for (cid, u) in usage {
+            if let p = prev[cid] { out[cid] = u.minus(p) }
+            else if cid > maxSeen { out[cid] = u.minus(.zero) }
+        }
+        return out
+    }
+}

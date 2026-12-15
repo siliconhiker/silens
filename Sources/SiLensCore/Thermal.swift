@@ -106,3 +106,44 @@ public struct DVFS: Sendable {
         return DVFS(eMHz: cpu.count >= 2 ? cpu.first : nil, pMHz: cpu.count >= 2 ? cpu.last : nil, gpuMHz: gpu)
     }
 }
+
+extension Thermal {
+    /// 一个 5 秒点（或 30 秒一行）里判断降频要用的几样
+    public struct ClampSample: Sendable {
+        /// 这一段结束的时刻、长度，秒
+        public var end: Double, dt: Double
+        public var pCores: Double?, eCap: Double?, eCores: Double?
+        public init(end: Double, dt: Double, pCores: Double?, eCap: Double?, eCores: Double?) {
+            self.end = end; self.dt = dt; self.pCores = pCores; self.eCap = eCap; self.eCores = eCores
+        }
+    }
+
+    public struct ClampState: Sendable, Equatable {
+        public var since: Double, eGHz: Double, eCores: Double
+    }
+
+    /// 性能是否被钳制：P 簇整簇不用（平均不到 0.05 个核），E 簇有活干（平均至少 1 个核）却一直停在最低档。
+    /// 从最新往回找条件连续成立的一段，累计时长要满 minSeconds；中间断开（两段之间空出超过 2 秒）就重新计。
+    /// E 核个数按时长加权平均（看板原来按行平均，第 4 步同步改）
+    public static func clamp(_ rows: [ClampSample], eFloorGHz: Double, minSeconds: Double = 60) -> ClampState? {
+        guard eFloorGHz > 0 else { return nil }
+        var run: [ClampSample] = []
+        for r in rows.reversed() {
+            guard (r.pCores ?? 0) < 0.05, let cap = r.eCap, cap <= eFloorGHz * 1.01, r.dt > 0 else { break }
+            if let newer = run.last, newer.end - newer.dt - r.end > 2 { break }
+            run.append(r)
+        }
+        let span = run.reduce(0) { $0 + $1.dt }
+        guard span >= minSeconds else { return nil }
+        // 只看最近 minSeconds 里的 E 核平均
+        var acc = 0.0, w = 0.0
+        for r in run {
+            let take = min(r.dt, minSeconds - w)
+            guard take > 0 else { break }
+            acc += (r.eCores ?? 0) * take; w += take
+        }
+        let e = w > 0 ? acc / w : 0
+        guard e >= 1.0 else { return nil }
+        return ClampState(since: run.last!.end - run.last!.dt, eGHz: eFloorGHz, eCores: e)
+    }
+}
