@@ -16,7 +16,7 @@ final class Engine: ObservableObject {
     @Published var chart: [ChartBucket] = []
     @Published var jumps: [Jump] = []
     @Published var comparison: Comparison?
-    @Published var error: String?
+    @Published var error: LocalizedText?
     @Published var findings: [Finding] = []
     @Published var avgBatteryWatts: Double?
     @Published var fullWh: Double?
@@ -37,6 +37,13 @@ final class Engine: ObservableObject {
         /// 全部时间（用电池和接电源）的平均
         var all: Double?
     }
+    /// 界面语言。先改 Lang.english 再发布，视图重算时取到的就是新语言
+    @Published var language = Language(rawValue: UserDefaults.standard.string(forKey: Lang.defaultsKey) ?? "") ?? .system {
+        willSet {
+            Lang.english = newValue.english
+            UserDefaults.standard.set(newValue.rawValue, forKey: Lang.defaultsKey)
+        }
+    }
     /// 菜单栏上的数单独放在一个对象里，免得它每次变化都让窗口里所有视图重算
     let menu = MenuState()
     /// 图上显示多长时间（秒）
@@ -56,7 +63,7 @@ final class Engine: ObservableObject {
         recorder.onUpdate = { [weak self] in Task { @MainActor in self?.refresh() } }
         recorder.start()
         // 窗口关着时系统会让 App“打盹”，定时器被拉长到几十秒一次。这个声明不提高优先级，只是不让定时器被拉长
-        activity = ProcessInfo.processInfo.beginActivity(options: [.background], reason: "持续记录功耗")
+        activity = ProcessInfo.processInfo.beginActivity(options: [.background], reason: "Recording power")
         refresh(force: true)
     }
 
@@ -206,8 +213,19 @@ enum Palette {
     }
 }
 
-func sourceLabel(_ s: String) -> String { ["measured": "实测", "inferred": "推断", "diff": "差值", "estimate": "估算"][s] ?? s }
-func srcLabel(_ src: Int) -> String { ["用电池", "接电源、不在充电", "正在充电"][max(0, min(2, src))] }
+/// 界面文字取当前语言的一份
+func T(_ zh: String, _ en: String) -> String { Lang.english ? en : zh }
+
+func sourceLabel(_ s: String) -> String {
+    switch s {
+    case "measured": T("实测", "Measured")
+    case "inferred": T("推断", "Inferred")
+    case "diff": T("差值", "Difference")
+    case "estimate": T("估算", "Estimate")
+    default: s
+    }
+}
+func srcLabel(_ src: Int) -> String { [T("用电池", "On battery"), T("接电源、不在充电", "On AC, not charging"), T("正在充电", "Charging")][max(0, min(2, src))] }
 
 private let hmFormatter: DateFormatter = {
     let f = DateFormatter()

@@ -68,3 +68,12 @@ public final class GroupKeyer: @unchecked Sendable {
     /// 丢掉已经不在的组
     public func prune(alive: Set<UInt64>) { cache = cache.filter { alive.contains($0.key) } }
 }
+
+extension GroupKeyer {
+    /// 核心里给读不到名字的组起的名字是中文的（也可能已经落盘），界面按键现起一份中英的；别的键返回 nil，用存的名字
+    public static func displayName(key: String) -> LocalizedText? {
+        if key == otherUserKey.id { return L("其他用户", "Other users") }
+        if key.hasPrefix("cid:") { let n = key.dropFirst(4); return L("未知应用组 #\(n)", "Unknown app group #\(n)") }
+        return nil
+    }
+}

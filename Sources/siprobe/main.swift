@@ -111,7 +111,7 @@ case "live":
     if ProcessInfo.processInfo.environment["SILENS_NO_CLPC"] == "1" { prof.clpc = nil }
     // 给了 SILENS_DATA_DIR 时也写盘（验收存储和迁移用）；不给就不写。绝不碰默认的数据目录
     let liveStore = ProcessInfo.processInfo.environment["SILENS_DATA_DIR"].map { try! Store(dir: URL(fileURLWithPath: $0)) }
-    if let e = liveStore?.migrationError { fail(e) }
+    if let e = liveStore?.migrationError { fail(e.zh) }
     let sampler = Sampler(profile: prof, machine: machine, store: liveStore)
     if let f = ProcessInfo.processInfo.environment["SILENS_FLOORS"], let d = try? JSONDecoder().decode([String: Double].self, from: Data(f.utf8)) {
         sampler.floorOverride = d

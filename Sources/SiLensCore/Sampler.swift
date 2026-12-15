@@ -119,7 +119,7 @@ public final class Sampler: @unchecked Sendable {
     private var latestRails: [String: Double] = [:]
     private var liveApps: [LiveApp] = []
     private var liveSplit: LiveSplit?
-    private var lastError: String?
+    private var lastError: LocalizedText?
 
     public init(profile: ChipProfile?, machine: Machine = .current, store: Store?) {
         self.profile = profile
@@ -153,7 +153,7 @@ public final class Sampler: @unchecked Sendable {
     public var rails: [String: Double] { lock.withLock { latestRails } }
     public var apps: [LiveApp] { lock.withLock { liveApps } }
     public var split: LiveSplit? { lock.withLock { liveSplit } }
-    public var error: String? { lock.withLock { lastError } }
+    public var error: LocalizedText? { lock.withLock { lastError } }
     public var screenModel: ScreenModel {
         lock.withLock { ScreenModel(calibration: profile?.screen[machine.model], learned: curve) }
     }
@@ -191,7 +191,7 @@ public final class Sampler: @unchecked Sendable {
             sums = Array(repeating: 0, count: keys.count)
             counts = Array(repeating: 0, count: keys.count)
             if let profile, profile.temperature != nil { tempKeys = SMC.floatKeys(where: profile.wantsTemperature) }
-            if keys.isEmpty && profile != nil { setError("读不到 SMC 的功率键。App 开了沙盒，或者这台机器的 SMC 不认识这些键") }
+            if keys.isEmpty && profile != nil { setError(L("读不到 SMC 的功率键。App 开了沙盒，或者这台机器的 SMC 不认识这些键", "Can't read the SMC power keys. Either the app is sandboxed or this Mac's SMC doesn't know these keys")) }
             ior = IOReportSampler(clpc: profile?.clpcForThisOS)
             watchThermal()
             resetAll()
@@ -226,7 +226,7 @@ public final class Sampler: @unchecked Sendable {
         }
     }
 
-    private func setError(_ s: String?) { lock.withLock { lastError = s } }
+    private func setError(_ s: LocalizedText?) { lock.withLock { lastError = s } }
 
     // MARK: 事件
 
@@ -361,7 +361,8 @@ public final class Sampler: @unchecked Sendable {
             usbLoss = loss.usb; acLoss = loss.ac
             setError(nil)
         } else if profile != nil {
-            setError("SMC 里没有整机（\(profile!.keys.total.joined(separator: " / "))）或主电源轨（\(profile!.keys.main)）的读数")
+            let t = profile!.keys.total.joined(separator: " / "), m = profile!.keys.main
+            setError(L("SMC 里没有整机（\(t)）或主电源轨（\(m)）的读数", "The SMC has no reading for the whole machine (\(t)) or the main power rail (\(m))"))
             return nil
         } else {
             // 基础模式：整机读 PSTR；读不到时只在用电池放电时用电池的电压 × 电流，接着电源时留空

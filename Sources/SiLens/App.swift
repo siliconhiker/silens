@@ -32,6 +32,8 @@ struct RootView: View {
         Group {
             ContentView()
         }
+        // 切语言时 Engine 先改进程级的当前语言再发布变化；id 让整棵视图重建（各视图的文字都是在 body 里现取的）
+        .id(engine.language)
         .onAppear {
             delegate.engine = engine
             // 窗口关掉以后，点 Dock 图标或者再次打开 App 要能把窗口叫回来。只有视图拿得到“打开窗口”这个动作，存一份给 AppDelegate 用
@@ -69,13 +71,13 @@ struct MenuContent: View {
     @EnvironmentObject var engine: Engine
 
     var body: some View {
-        Button("打开窗口") {
+        Button(T("打开窗口", "Open Window")) {
             openWindow(id: "main")
             NSApp.activate(ignoringOtherApps: true)
         }
-        Text("窗口关着时仍在记录").font(.caption)
+        Text(T("窗口关着时仍在记录", "Keeps recording while the window is closed")).font(.caption)
         Divider()
-        Button("退出") { NSApp.terminate(nil) }.keyboardShortcut("q")
+        Button(T("退出", "Quit")) { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 }
 

@@ -17,13 +17,13 @@ struct ChartView: View {
     }
 
     var body: some View {
-        let data = engine.chart, names = engine.parts.map(\.name)
-        let points = data.flatMap { b in engine.parts.enumerated().map { Point(ts: b.ts, part: $1.name, watts: b.parts[$0]) } }
+        let data = engine.chart, names = engine.parts.map(\.name.text)
+        let points = data.flatMap { b in engine.parts.enumerated().map { Point(ts: b.ts, part: $1.name.text, watts: b.parts[$0]) } }
         VStack(alignment: .leading, spacing: 4) {
             Chart {
                 ForEach(points) { p in
-                    AreaMark(x: .value("时间", Date(timeIntervalSince1970: p.ts)), y: .value("功率", p.watts))
-                        .foregroundStyle(by: .value("块", p.part))
+                    AreaMark(x: .value(T("时间", "Time"), Date(timeIntervalSince1970: p.ts)), y: .value(T("功率", "Power"), p.watts))
+                        .foregroundStyle(by: .value(T("块", "Part"), p.part))
                         .interpolationMethod(.stepCenter)
                 }
                 if let c = engine.comparison {
@@ -32,7 +32,7 @@ struct ChartView: View {
                 }
                 if let a = dragStart, let b = dragNow { band(min(a, b)...max(a, b), .accentColor) }
                 if let hover {
-                    RuleMark(x: .value("时间", Date(timeIntervalSince1970: hover))).foregroundStyle(.secondary).lineStyle(.init(lineWidth: 1))
+                    RuleMark(x: .value(T("时间", "Time"), Date(timeIntervalSince1970: hover))).foregroundStyle(.secondary).lineStyle(.init(lineWidth: 1))
                 }
             }
             .chartForegroundStyleScale(domain: names, range: engine.parts.map { Palette.color($0.id, in: engine.parts) })
@@ -76,9 +76,9 @@ struct ChartView: View {
 
     private func readout(_ data: [ChartBucket]) -> String {
         guard let hover, let b = data.min(by: { abs($0.ts - hover) < abs($1.ts - hover) }) else {
-            return "鼠标移到图上看某一时刻的数；按住拖出一段，和它前面同样长的一段比"
+            return T("鼠标移到图上看某一时刻的数；按住拖出一段，和它前面同样长的一段比", "Hover over the chart to read a moment; drag out a span to compare it with the same length before it")
         }
-        let parts = zip(engine.parts, b.parts).filter { $0.1 >= 0.05 }.map { String(format: "%@ %.2f", $0.0.name, $0.1) }
-        return String(format: "%@  整机 %.2f W  ·  ", hm(b.ts), b.total) + parts.joined(separator: "  ·  ")
+        let parts = zip(engine.parts, b.parts).filter { $0.1 >= 0.05 }.map { String(format: "%@ %.2f", $0.0.name.text, $0.1) }
+        return String(format: T("%@  整机 %.2f W  ·  ", "%@  Total %.2f W  ·  "), hm(b.ts), b.total) + parts.joined(separator: "  ·  ")
     }
 }

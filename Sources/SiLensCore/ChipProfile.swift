@@ -274,3 +274,23 @@ enum RegexCache {
         }
     }
 }
+
+extension ChipProfile.Block {
+    public var title: LocalizedText { .or(name, nameEn) }
+    public var help: LocalizedText? { note.map { LocalizedText.or($0, noteEn) } }
+}
+
+extension ChipProfile.KeyNote {
+    public var title: LocalizedText { .or(label, labelEn) }
+    public var help: LocalizedText { .or(note, noteEn) }
+}
+
+extension ChipProfile.Notes {
+    public var restT: LocalizedText { .or(rest, restEn) }
+    public var offT: LocalizedText { .or(off, offEn) }
+    public var totalT: LocalizedText { .or(total, totalEn) }
+    public var mainSubT: LocalizedText? { mainSub.map { .or($0, mainSubEn) } }
+    public var restSubT: LocalizedText? { restSub.map { .or($0, restSubEn) } }
+    public var outsideSubT: LocalizedText? { outsideSub.map { .or($0, outsideSubEn) } }
+    public var offSubT: LocalizedText? { offSub.map { .or($0, offSubEn) } }
+}

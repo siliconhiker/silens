@@ -13,7 +13,7 @@ public enum AppState: Int, Codable, Sendable, CaseIterable {
     /// 锁屏、所有屏幕都熄了（包括合盖且没接外接屏却没睡着）、或者切到了别的用户
     case unattended = 3
 
-    public var label: String { ["前台", "可见", "后台", "无人值守"][rawValue] }
+    public var label: LocalizedText { [L("前台", "Foreground"), L("可见", "Visible"), L("后台", "Background"), L("无人值守", "Unattended")][rawValue] }
 }
 
 /// 跟踪“有没有人在用、谁在前台”。全部靠系统通知，不轮询；窗口可见性在每个周期结束时查一次。

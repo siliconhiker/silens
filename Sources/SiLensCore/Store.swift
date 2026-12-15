@@ -71,7 +71,7 @@ public final class Store: @unchecked Sendable {
     """
 
     /// 迁移失败时的说明（界面上报错；这次启动不写历史，下次启动重试）
-    public private(set) var migrationError: String?
+    public private(set) var migrationError: LocalizedText?
     public var writable: Bool { migrationError == nil }
 
     /// 0.2 → 0.3（方案 §3.3、§16）：旧算法的逐 App 历史删掉，整机和各模块的历史保留。
@@ -90,7 +90,9 @@ public final class Store: @unchecked Sendable {
         """
         var err: UnsafeMutablePointer<CChar>?
         if sqlite3_exec(db, sql, nil, nil, &err) != SQLITE_OK {
-            migrationError = "升级历史数据失败：" + (err.map { String(cString: $0) } ?? "未知错误") + "。这次启动不写历史，下次启动会再试"
+            let e = err.map { String(cString: $0) }
+            migrationError = L("升级历史数据失败：\(e ?? "未知错误")。这次启动不写历史，下次启动会再试",
+                               "Upgrading the history failed: \(e ?? "unknown error"). History won't be written this run; the upgrade is retried at next launch")
             sqlite3_free(err)
             exec("ROLLBACK")
             return

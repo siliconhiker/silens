@@ -11,13 +11,13 @@ struct ContentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if let err = engine.error { Text(err).foregroundStyle(.red) }
+                if let err = engine.error { Text(err.text).foregroundStyle(.red) }
                 SummaryView()
                 Divider()
                 Picker("", selection: $tab) {
-                    Text("排行").tag(0)
-                    if !engine.basicMode { Text("分解").tag(1) }
-                    Text("电源轨读数").tag(2)
+                    Text(T("排行", "Ranking")).tag(0)
+                    if !engine.basicMode { Text(T("分解", "Breakdown")).tag(1) }
+                    Text(T("电源轨读数", "Rail readings")).tag(2)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 switch tab {
@@ -37,10 +37,11 @@ struct ContentView: View {
             Text("SiLens").font(.title2).fontWeight(.semibold)
             Text("\(engine.machine.brand) · \(engine.machine.model)").foregroundStyle(.secondary)
             if engine.basicMode {
-                Text("基础模式").font(.caption).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(.orange.opacity(0.2)))
-                    .help("这颗芯片（平台名 \(engine.machine.platform)）还没有芯片配置：能看整机功耗、按内核估算的排行和睡眠耗电，没有分解和依赖电源轨的判断。适配步骤见仓库的 docs/adapting-a-chip.md")
+                Text(T("基础模式", "Basic mode")).font(.caption).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(.orange.opacity(0.2)))
+                    .help(T("这颗芯片（平台名 \(engine.machine.platform)）还没有芯片配置：能看整机功耗、按内核估算的排行和睡眠耗电，没有分解和依赖电源轨的判断。适配步骤见仓库的 docs/adapting-a-chip.md",
+                             "This chip (platform \(engine.machine.platform)) has no chip profile yet: you get whole-machine power, a ranking from the kernel's estimates and sleep drain, but no breakdown or rail-based checks. See docs/adapting-a-chip.md in the repo to add one"))
             } else if let p = engine.profile, !p.verifiedModels.contains(engine.machine.model) {
-                Text("这份芯片配置没有在这个机型上核对过").font(.caption).foregroundStyle(.orange)
+                Text(T("这份芯片配置没有在这个机型上核对过", "This chip profile hasn't been checked on this model")).font(.caption).foregroundStyle(.orange)
             }
             Spacer()
         }
@@ -48,9 +49,16 @@ struct ContentView: View {
 
     private var footer: some View {
         HStack {
-            Text("数据只存在这台机器上（~/Library/Application Support/SiLens），不联网。").font(.caption).foregroundStyle(.secondary)
+            Text(T("数据只存在这台机器上（~/Library/Application Support/SiLens），不联网。", "Data stays on this Mac (~/Library/Application Support/SiLens) and never goes online."))
+                .font(.caption).foregroundStyle(.secondary)
             Spacer()
-            Button("清除全部历史") { engine.clearHistory() }.controlSize(.small)
+            Picker(T("语言", "Language"), selection: $engine.language) {
+                Text(T("跟随系统", "System")).tag(Language.system)
+                Text("中文").tag(Language.zh)
+                Text("English").tag(Language.en)
+            }
+            .fixedSize().controlSize(.small)
+            Button(T("清除全部历史", "Clear All History")) { engine.clearHistory() }.controlSize(.small)
         }
     }
 }
@@ -58,7 +66,10 @@ struct ContentView: View {
 /// 第一屏：用电池时的平均功耗和续航，加上最多三条值得处理的耗电
 struct SummaryView: View {
     @EnvironmentObject var engine: Engine
-    static let spans: [(Double, String)] = [(900, " 15 分钟"), (3600, " 1 小时"), (21_600, " 6 小时"), (86_400, "一天"), (259_200, " 3 天"), (604_800, " 7 天")]
+    static var spans: [(Double, String)] {
+        [(900, T(" 15 分钟", "15 minutes")), (3600, T(" 1 小时", "hour")), (21_600, T(" 6 小时", "6 hours")), (86_400, T("一天", "day")),
+         (259_200, T(" 3 天", "3 days")), (604_800, T(" 7 天", "7 days"))]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -67,29 +78,30 @@ struct SummaryView: View {
                 if let a = engine.average, let w = a.battery {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(format: "%.1f W", w)).font(.system(size: 28, weight: .semibold)).monospacedDigit()
-                        Text("过去\(span)用电池时的平均功耗（用电池 \(duration(a.batteryS))）").font(.caption).foregroundStyle(.secondary)
+                        Text(T("过去\(span)用电池时的平均功耗（用电池 \(duration(a.batteryS))）", "Average power on battery over the past \(span) (\(duration(a.batteryS)) on battery)")).font(.caption).foregroundStyle(.secondary)
                     }
                     if let rem = engine.remainingWh, w > 0 {
                         // 现在用着电池：按这段时间的平均功耗，剩下的电还能用多久
                         VStack(alignment: .leading, spacing: 2) {
                             Text(hoursText(rem / w)).font(.system(size: 28, weight: .semibold)).monospacedDigit()
-                            Text("按这个功耗，剩余电量（\(engine.remainingPct.map { String(format: "%.0f%%，", $0 * 100) } ?? "")\(String(format: "%.0f Wh", rem))）还能用多久")
+                            Text(T("按这个功耗，剩余电量（\(engine.remainingPct.map { String(format: "%.0f%%，", $0 * 100) } ?? "")\(String(format: "%.0f Wh", rem))）还能用多久",
+                                   "Time left on the remaining charge (\(engine.remainingPct.map { String(format: "%.0f%%, ", $0 * 100) } ?? "")\(String(format: "%.0f Wh", rem))) at this power"))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     if let full = engine.fullWh, w > 0 {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(hoursText(full / w)).font(.system(size: engine.remainingWh == nil ? 28 : 18, weight: .semibold)).monospacedDigit()
-                            Text(String(format: "满电（%.0f Wh）能用多久", full)).font(.caption).foregroundStyle(.secondary)
+                            Text(String(format: T("满电（%.0f Wh）能用多久", "Time on a full charge (%.0f Wh)"), full)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 } else if let a = engine.average, let all = a.all {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(format: "%.1f W", all)).font(.system(size: 28, weight: .semibold)).monospacedDigit()
-                        Text("过去\(span)的平均功耗。这段时间几乎一直接着电源，算不出续航").font(.caption).foregroundStyle(.secondary)
+                        Text(T("过去\(span)的平均功耗。这段时间几乎一直接着电源，算不出续航", "Average power over the past \(span). It was on AC almost the whole time, so battery life can't be estimated")).font(.caption).foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("过去\(span)还没有数据。").foregroundStyle(.secondary)
+                    Text(T("过去\(span)还没有数据。", "No data for the past \(span) yet.")).foregroundStyle(.secondary)
                 }
                 Picker("", selection: $engine.avgWindow) {
                     ForEach(Self.spans, id: \.0) { Text($0.1).tag($0.0) }
@@ -98,20 +110,21 @@ struct SummaryView: View {
                 Spacer()
                 if let now = engine.recent.last {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(String(format: "现在 %.1f W", engine.recent.reduce(0) { $0 + $1.total * $1.dt } / max(1e-9, engine.recent.reduce(0) { $0 + $1.dt })))
+                        Text(String(format: T("现在 %.1f W", "Now %.1f W"), engine.recent.reduce(0) { $0 + $1.total * $1.dt } / max(1e-9, engine.recent.reduce(0) { $0 + $1.dt })))
                             .monospacedDigit()
                         Text(srcLabel(now.src)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
-            Text("值得处理的耗电").font(.headline).padding(.top, 4)
+            Text(T("值得处理的耗电", "Worth fixing")).font(.headline).padding(.top, 4)
             if engine.findings.isEmpty {
-                Text("没有发现。这里只看用电池的时段：在后台或者锁屏时持续耗电的 App、亮着屏却没人用的时间、亮度、USB 设备取电、合盖后的掉电。")
+                Text(T("没有发现。这里只看用电池的时段：在后台或者锁屏时持续耗电的 App、亮着屏却没人用的时间、亮度、USB 设备取电、合盖后的掉电。",
+                       "Nothing found. Only time on battery is checked: apps that keep using power in the background or while locked, the screen on with nobody using it, brightness, USB devices drawing power, and drain while asleep."))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 ForEach(engine.findings.prefix(3)) { f in FindingCard(f: f) }
                 if engine.findings.count > 3 {
-                    DisclosureGroup("另外 \(engine.findings.count - 3) 条") {
+                    DisclosureGroup(T("另外 \(engine.findings.count - 3) 条", "\(engine.findings.count - 3) more")) {
                         ForEach(engine.findings.dropFirst(3)) { f in FindingCard(f: f) }
                     }
                 }
@@ -127,27 +140,27 @@ struct FindingCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                if f.persistent { Text("持续").font(.caption2).padding(.horizontal, 5).background(Capsule().fill(.red.opacity(0.18))) }
-                Text(f.title).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
+                if f.persistent { Text(T("持续", "Ongoing")).font(.caption2).padding(.horizontal, 5).background(Capsule().fill(.red.opacity(0.18))) }
+                Text(f.title.text).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if let m = f.minutes, m >= 1 {
-                    Text(String(format: "约少用 %.0f 分钟", m)).font(.callout).foregroundStyle(.secondary).monospacedDigit()
-                        .help("按过去 7 天用电池时的平均整机功率换算：这部分耗电相当于少用了多久")
+                    Text(String(format: T("约少用 %.0f 分钟", "≈ %.0f min less"), m)).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                        .help(T("按过去 7 天用电池时的平均整机功率换算：这部分耗电相当于少用了多久", "Converted with the average power on battery over the past 7 days: how much battery time this costs"))
                 }
             }
             if f.kind == .app {
                 let i = AppInfo.info(key: f.ignoreKey, fallbackName: f.ignoreKey)
                 HStack(spacing: 6) {
                     if let icon = i.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
-                    if let w = i.what { Text(w).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                    if let w = i.what { Text(w.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 }
             }
-            Text(f.advice).font(.callout).fixedSize(horizontal: false, vertical: true)
-            if let n = f.note { Text(n).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            Text(f.advice.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+            if let n = f.note { Text(n.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
-                Button("忽略 7 天") { engine.ignore(f, days: 7) }
-                Button("一直忽略") { engine.ignore(f, days: nil) }
-                if f.kind == .sleep { Button("看每次唤醒的原因") { openWakeLog() } }
+                Button(T("忽略 7 天", "Ignore for 7 days")) { engine.ignore(f, days: 7) }
+                Button(T("一直忽略", "Always ignore")) { engine.ignore(f, days: nil) }
+                if f.kind == .sleep { Button(T("看每次唤醒的原因", "See wake reasons")) { openWakeLog() } }
             }
             .controlSize(.small).buttonStyle(.link)
         }
@@ -167,7 +180,7 @@ struct FindingCard: View {
         p.waitUntilExit()
         let lines = text.split(separator: "\n").filter { $0.contains("DarkWake") || $0.contains("Wake ") }.suffix(300)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("SiLens-wake-reasons.txt")
-        try? ("最近的唤醒记录（pmset -g log，只保留含 Wake 的行）\n\n" + lines.joined(separator: "\n")).write(to: url, atomically: true, encoding: .utf8)
+        try? (T("最近的唤醒记录（pmset -g log，只保留含 Wake 的行）\n\n", "Recent wakes (pmset -g log, only lines containing Wake)\n\n") + lines.joined(separator: "\n")).write(to: url, atomically: true, encoding: .utf8)
         NSWorkspace.shared.open(url)
     }
 }
@@ -179,14 +192,14 @@ struct RankingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Picker("", selection: $engine.rankHours) {
-                Text("24 小时").tag(24); Text("7 天").tag(24 * 7); Text("30 天").tag(24 * 30)
+                Text(T("24 小时", "24 hours")).tag(24); Text(T("7 天", "7 days")).tag(24 * 7); Text(T("30 天", "30 days")).tag(24 * 30)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             let total = engine.ranking.reduce(0) { $0 + $1.wh }
             Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 4) {
                 GridRow {
                     Text("App").gridColumnAlignment(.leading)
-                    Text("能量"); Text("其中 GPU"); Text("有功耗的时间"); Text("后台和锁屏占比")
+                    Text(T("能量", "Energy")); Text(T("其中 GPU", "On GPU")); Text(T("有功耗的时间", "Active time")); Text(T("后台和锁屏占比", "Background share"))
                 }
                 .font(.caption).foregroundStyle(.secondary)
                 Divider()
@@ -201,16 +214,18 @@ struct RankingView: View {
                 if !engine.basicMode {
                     Divider()
                     GridRow {
-                        Text("没列出的进程和内核").foregroundStyle(.secondary); Text(energy(engine.rankBlocks["unlisted"] ?? 0)); Text(""); Text(""); Text("")
+                        Text(T("没列出的进程和内核", "Unlisted processes and kernel")).foregroundStyle(.secondary); Text(energy(engine.rankBlocks["unlisted"] ?? 0)); Text(""); Text(""); Text("")
                     }.font(.system(size: 12)).monospacedDigit()
                     GridRow {
-                        Text("底数").foregroundStyle(.secondary); Text(energy(engine.rankBlocks["floor"] ?? 0)); Text(""); Text(""); Text("")
+                        Text(T("底数", "Floor")).foregroundStyle(.secondary); Text(energy(engine.rankBlocks["floor"] ?? 0)); Text(""); Text(""); Text("")
                     }.font(.system(size: 12)).monospacedDigit()
                 }
             }
             Text(engine.basicMode
-                 ? "基础模式下这里是内核按自己的模型给每个应用组记的 CPU、GPU、ANE 能量，没有经过电源轨校准，只用来排先后。"
-                 : String(format: "各行相加（%.1f Wh，含最后两行）等于 CPU 和 GPU 各路电源轨的实测，不等于整机：内存、屏幕、SSD、转换损耗不分给 App。", total + (engine.rankBlocks["unlisted"] ?? 0) + (engine.rankBlocks["floor"] ?? 0)))
+                 ? T("基础模式下这里是内核按自己的模型给每个应用组记的 CPU、GPU、ANE 能量，没有经过电源轨校准，只用来排先后。",
+                     "In basic mode this is the CPU, GPU and ANE energy the kernel books to each app group by its own model. It isn't calibrated against the power rails; use it only for ordering.")
+                 : String(format: T("各行相加（%.1f Wh，含最后两行）等于 CPU 和 GPU 各路电源轨的实测，不等于整机：内存、屏幕、SSD、转换损耗不分给 App。",
+                                     "The rows add up (%.1f Wh, including the last two) to the measured CPU and GPU rails, not the whole machine: memory, screen, SSD and conversion loss aren't given to apps."), total + (engine.rankBlocks["unlisted"] ?? 0) + (engine.rankBlocks["floor"] ?? 0)))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { engine.refreshRanking() }
@@ -226,7 +241,7 @@ struct BreakdownDetail: View {
             HStack {
                 Spacer()
                 Picker("", selection: $engine.window) {
-                    Text("15 分钟").tag(900.0); Text("1 小时").tag(3600.0); Text("6 小时").tag(21600.0)
+                    Text(T("15 分钟", "15 min")).tag(900.0); Text(T("1 小时", "1 hour")).tag(3600.0); Text(T("6 小时", "6 hours")).tag(21600.0)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
@@ -234,7 +249,7 @@ struct BreakdownDetail: View {
                 TreeView(root: tree)
                 footnote
             } else {
-                Text("正在等第一个读数（约 30 秒）…").foregroundStyle(.secondary).frame(height: 80)
+                Text(T("正在等第一个读数（约 30 秒）…", "Waiting for the first reading (about 30 s)…")).foregroundStyle(.secondary).frame(height: 80)
             }
             ChartView()
             JumpsBar()
@@ -246,26 +261,27 @@ struct BreakdownDetail: View {
     private var footnote: some View {
         let recent = engine.recent, wt = max(1e-9, recent.reduce(0) { $0 + $1.dt })
         let off = recent.reduce(0) { $0 + $1.off * $1.dt } / wt
-        var s = "格子的宽度是占整机的比例，取最近 30 秒的平均。实测 = 有传感器直接量；推断 = 读数是实测，归属是按负载对出来的；差值 = 两个实测相减；估算 = 没有读数，按经验值算的。"
+        var s = T("格子的宽度是占整机的比例，取最近 30 秒的平均。实测 = 有传感器直接量；推断 = 读数是实测，归属是按负载对出来的；差值 = 两个实测相减；估算 = 没有读数，按经验值算的。",
+                  "Cell width is the share of the whole machine, averaged over the last 30 s. Measured = read directly from a sensor; Inferred = the reading is measured but its owner was matched by load; Difference = one measurement minus another; Estimate = no reading, worked out from typical values. ")
         if let last = recent.last {
             if let b = last.bright, let exp = engine.recorder.screenModel.value(brightness: b) {
-                let srcName = engine.profile?.screen[engine.machine.model] != nil ? "标定" : "本机学到的曲线"
+                let srcName = engine.profile?.screen[engine.machine.model] != nil ? T("标定", "the calibration") : T("本机学到的曲线", "the curve learned on this Mac")
                 if (engine.recorder.screenModel.screenOff ?? 0) > 0.05 {
-                    s += String(format: "现在亮度 %.0f%%，按%@“其他”应为 %.2f W（含不走主轨的常驻底数），实际 %.2f W。", b * 100, srcName, exp, off)
+                    s += String(format: T("现在亮度 %.0f%%，按%@“其他”应为 %.2f W（含不走主轨的常驻底数），实际 %.2f W。", "Brightness is %.0f%%; by %@ \"Other\" should be %.2f W (including the constant floor off the main rail), and it is %.2f W. "), b * 100, srcName, exp, off)
                 } else {
-                    s += String(format: "现在亮度 %.0f%%，按%@屏幕这一块应为 %.2f W，“其他”实际 %.2f W。", b * 100, srcName, exp, off)
+                    s += String(format: T("现在亮度 %.0f%%，按%@屏幕这一块应为 %.2f W，“其他”实际 %.2f W。", "Brightness is %.0f%%; by %@ the screen should be %.2f W, and \"Other\" is %.2f W. "), b * 100, srcName, exp, off)
                 }
             } else if let b = last.bright {
-                s += String(format: "现在亮度 %.0f%%。这个亮度还没有屏幕曲线（标定或者本机用电池时自学），“其他”里屏幕占多少拆不出来。", b * 100)
+                s += String(format: T("现在亮度 %.0f%%。这个亮度还没有屏幕曲线（标定或者本机用电池时自学），“其他”里屏幕占多少拆不出来。", "Brightness is %.0f%%. There's no screen curve for this brightness yet (calibrated, or learned on battery on this Mac), so the screen's share of \"Other\" can't be split out. "), b * 100)
             }
             if last.src == 1 {
                 if engine.profile?.acInputLoss != nil {
-                    s += "接着电源：输入端的转换损耗按整机功率估算，单独拆成“输入损耗”一格，已经从“其他”里扣掉。"
+                    s += T("接着电源：输入端的转换损耗按整机功率估算，单独拆成“输入损耗”一格，已经从“其他”里扣掉。", "On AC: the input conversion loss is estimated from total power, shown as its own \"Input loss\" cell and taken out of \"Other\". ")
                 } else {
-                    s += "接着电源：整机在适配器输入侧测量，含输入端转换损耗（该芯片尚未标定拆分），“其他”会偏大；想看屏幕占多少，用电池时看。"
+                    s += T("接着电源：整机在适配器输入侧测量，含输入端转换损耗（该芯片尚未标定拆分），“其他”会偏大；想看屏幕占多少，用电池时看。", "On AC: the whole machine is measured on the adapter input side and includes the input conversion loss (not yet calibrated for this chip), so \"Other\" reads high. Check on battery to see the screen's share. ")
                 }
             }
-            if last.src == 2 { s += "正在充电：这种情况下的输入损耗没测过，没有拆，“其他”会偏大，比屏幕本身多 2 W 左右也正常。想看屏幕占多少，用电池时看。" }
+            if last.src == 2 { s += T("正在充电：这种情况下的输入损耗没测过，没有拆，“其他”会偏大，比屏幕本身多 2 W 左右也正常。想看屏幕占多少，用电池时看。", "Charging: the input loss in this state hasn't been measured or split out, so \"Other\" reads high; 2 W or so above the screen itself is normal. Check on battery to see the screen's share.") }
         }
         return Text(s).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
@@ -283,7 +299,8 @@ struct RailsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if engine.basicMode {
-                Text("这台机器（平台名 \(engine.machine.platform)）还没有芯片配置。下面是它的 SMC 功率键读数，适配新芯片就从这里开始：步骤见仓库的 docs/adapting-a-chip.md，可以直接把 docs/agent-prompt-adapt-chip.md 交给编程 Agent。写好的配置放进 \(ChipRegistry.userDirectory.path) 后重开 App 就能用。")
+                Text(T("这台机器（平台名 \(engine.machine.platform)）还没有芯片配置。下面是它的 SMC 功率键读数，适配新芯片就从这里开始：步骤见仓库的 docs/adapting-a-chip.md，可以直接把 docs/agent-prompt-adapt-chip.md 交给编程 Agent。写好的配置放进 \(ChipRegistry.userDirectory.path) 后重开 App 就能用。",
+                       "This Mac (platform \(engine.machine.platform)) has no chip profile yet. Below are its SMC power-key readings, which is where adapting a new chip starts: see docs/adapting-a-chip.md in the repo, or hand docs/agent-prompt-adapt-chip.md to a coding agent. Put the finished profile in \(ChipRegistry.userDirectory.path) and reopen the app."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 3) {
@@ -299,7 +316,7 @@ struct RailsView: View {
                 }
             }
             .font(.system(size: 11.5, design: .monospaced))
-            Button("拷贝为 JSON") {
+            Button(T("拷贝为 JSON", "Copy as JSON")) {
                 let obj: [String: Any] = ["platform": engine.machine.platform, "model": engine.machine.model, "brand": engine.machine.brand,
                                           "os": engine.machine.osVersion, "watts": Dictionary(uniqueKeysWithValues: values)]
                 if let d = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]) {
@@ -318,11 +335,15 @@ struct RailsView: View {
     private func describe(_ k: String) -> (String, String)? {
         guard let p = engine.profile else { return nil }
         if let b = p.blocks.first(where: { $0.keys.contains(k) }) {
-            let label = b.keys.count > 1 ? "\(b.name) \((b.keys.firstIndex(of: k) ?? 0) + 1)/\(b.keys.count)" : b.name
-            return (label, "\(b.name)（\(sourceLabel(b.source))）：" + (b.note ?? ""))
+            let name = b.title.text
+            let label = b.keys.count > 1 ? "\(name) \((b.keys.firstIndex(of: k) ?? 0) + 1)/\(b.keys.count)" : name
+            return (label, T("\(name)（\(sourceLabel(b.source))）：", "\(name) (\(sourceLabel(b.source))): ") + (b.help?.text ?? ""))
         }
-        if let n = p.keyNotes?[k] { return (n.label, n.note) }
-        if p.isRail(k) { return ("未识别", "一路电源轨，还没对出它给谁供电。它的功率合在分解树的“其他部件”里，不会丢。适配步骤见 docs/adapting-a-chip.md") }
+        if let n = p.keyNotes?[k] { return (n.title.text, n.help.text) }
+        if p.isRail(k) {
+            return (T("未识别", "Unknown"), T("一路电源轨，还没对出它给谁供电。它的功率合在分解树的“其他部件”里，不会丢。适配步骤见 docs/adapting-a-chip.md",
+                                         "A power rail not yet matched to what it powers. Its power is counted in \"Other parts\" in the breakdown tree, so nothing is lost. See docs/adapting-a-chip.md"))
+        }
         return nil
     }
 
@@ -350,7 +371,7 @@ final class RailReader: @unchecked Sendable {
 }
 
 func energy(_ wh: Double) -> String { wh >= 0.1 ? String(format: "%.2f Wh", wh) : String(format: "%.0f mWh", wh * 1000) }
-func duration(_ s: Double) -> String { s >= 3600 ? String(format: "%.1f 小时", s / 3600) : String(format: "%.0f 分钟", s / 60) }
+func duration(_ s: Double) -> String { s >= 3600 ? String(format: T("%.1f 小时", "%.1f h"), s / 3600) : String(format: T("%.0f 分钟", "%.0f min"), s / 60) }
 
 /// 排行里的一行名字：图标、本地化名、一句“这是什么”；悬停看包 id 和路径
 struct AppLabel: View {
@@ -358,20 +379,20 @@ struct AppLabel: View {
     let name: String
 
     var body: some View {
-        let i = AppInfo.info(key: key, fallbackName: name)
+        let i = AppInfo.info(key: key, fallbackName: GroupKeyer.displayName(key: key)?.text ?? name)
         HStack(spacing: 6) {
             if let icon = i.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
             else { Image(systemName: AppKey(key).isSystem ? "gearshape" : "terminal").foregroundStyle(.secondary).frame(width: 16) }
             VStack(alignment: .leading, spacing: 0) {
-                Text(i.name + (AppKey(key).isSystem ? "（系统）" : "")).lineLimit(1).truncationMode(.middle)
-                if let w = i.what { Text(w).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail) }
+                Text(i.name + (AppKey(key).isSystem ? T("（系统）", " (system)") : "")).lineLimit(1).truncationMode(.middle)
+                if let w = i.what { Text(w.text).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail) }
             }
         }
-        .help([key, i.path, i.what].compactMap { $0 }.joined(separator: "\n"))
+        .help([key, i.path, i.what?.text].compactMap { $0 }.joined(separator: "\n"))
         .frame(maxWidth: 420, alignment: .leading)
     }
 }
 
 func hoursText(_ h: Double) -> String {
-    h >= 1 ? String(format: "%.0f 小时 %02.0f 分", h.rounded(.down), (h - h.rounded(.down)) * 60) : String(format: "%.0f 分钟", h * 60)
+    h >= 1 ? String(format: T("%.0f 小时 %02.0f 分", "%.0f h %02.0f min"), h.rounded(.down), (h - h.rounded(.down)) * 60) : String(format: T("%.0f 分钟", "%.0f min"), h * 60)
 }

@@ -12,7 +12,8 @@ public struct Jump: Sendable, Identifiable, Equatable {
 public struct Comparison: Sendable {
     public struct Item: Sendable, Identifiable {
         public var id: String
-        public var name: String
+        /// 块的名字分中英；App 的名字两份一样
+        public var name: LocalizedText
         public var base: Double
         public var after: Double
         public var delta: Double { after - base }
@@ -95,29 +96,40 @@ public enum Attribution {
         }
         let (mb, nb1, nb) = means(base), (ma, na1, na) = means(after)
         let names = nb1.merging(na1) { a, _ in a }
-        var items = Set(mb.keys).union(ma.keys).map { Comparison.Item(id: $0, name: names[$0] ?? $0, base: mb[$0] ?? 0, after: ma[$0] ?? 0) }
+        var items = Set(mb.keys).union(ma.keys).map { Comparison.Item(id: $0, name: .or(names[$0] ?? $0, nil), base: mb[$0] ?? 0, after: ma[$0] ?? 0) }
         items = items.filter { max($0.base, $0.after) >= 0.02 }
-        items.sort { abs($0.delta) != abs($1.delta) ? abs($0.delta) > abs($1.delta) : $0.name < $1.name }
+        items.sort { abs($0.delta) != abs($1.delta) ? abs($0.delta) > abs($1.delta) : $0.name.zh < $1.name.zh }
         return .init(items: Array(items.prefix(12)), n: (nb, na))
     }
 
     /// 一句话的结论：涨了多少，主要来自哪几块，同一段时间哪些 App 分到的功率变化最大
-    public static func explain(_ c: Comparison) -> String {
-        guard let tot = c.total else { return "这两段里有一段没有功耗读数（机器在睡眠，或者 App 刚启动）。" }
+    public static func explain(_ c: Comparison) -> LocalizedText {
+        guard let tot = c.total else {
+            return L("这两段里有一段没有功耗读数（机器在睡眠，或者 App 刚启动）。", "One of the two spans has no power readings (the Mac was asleep, or the app had just started).")
+        }
         func signed(_ v: Double) -> String { (v > 0 ? "+" : v < 0 ? "−" : "") + String(format: "%.2f", abs(v)) }
+        func list(_ xs: [Comparison.Item], paren: Bool) -> LocalizedText {
+            let f: (Comparison.Item, Bool) -> String = { x, en in
+                let n = x.name.pick(english: en)
+                return paren ? (en ? "\(n) (\(signed(x.delta)) W)" : "\(n)（\(signed(x.delta)) W）") : "\(n) \(signed(x.delta)) W"
+            }
+            return L(xs.map { f($0, false) }.joined(separator: "、"), xs.map { f($0, true) }.joined(separator: ", "))
+        }
         let dt = tot.after - tot.base, sg: Double = dt < 0 ? -1 : 1
-        var s = String(format: "整机从 %.2f W %@ %.2f W（%@ W）。", tot.base, dt >= 0 ? "升到" : "降到", tot.after, signed(dt))
-        let top = c.parts.filter { $0.delta * sg >= 0.1 }.prefix(3)
-        if !top.isEmpty { s += "主要来自 " + top.map { "\($0.name) \(signed($0.delta)) W" }.joined(separator: "、") + "。" }
+        var s = L(String(format: "整机从 %.2f W %@ %.2f W（%@ W）。", tot.base, dt >= 0 ? "升到" : "降到", tot.after, signed(dt)),
+                  String(format: "The Mac went from %.2f W %@ %.2f W (%@ W). ", tot.base, dt >= 0 ? "up to" : "down to", tot.after, signed(dt)))
+        let top = Array(c.parts.filter { $0.delta * sg >= 0.1 }.prefix(3))
+        if !top.isEmpty { s = s + L("主要来自 ", "Mostly from ") + list(top, paren: false) + L("。", ". ") }
         let gpuTop = c.gpu.comparable ? Array(c.gpu.items.filter { $0.delta * sg >= 0.1 }.prefix(2)) : []
         let cpuTop = c.cpu.comparable ? Array(c.cpu.items.filter { $0.delta * sg >= 0.1 }.prefix(3)) : []
-        if !gpuTop.isEmpty { s += "GPU 上变化最多的是 " + gpuTop.map { "\($0.name)（\(signed($0.delta)) W）" }.joined(separator: "、") + "。" }
-        if !cpuTop.isEmpty { s += "CPU 上变化最多的是 " + cpuTop.map { "\($0.name)（\(signed($0.delta)) W）" }.joined(separator: "、") + "。" }
+        if !gpuTop.isEmpty { s = s + L("GPU 上变化最多的是 ", "Biggest changes on the GPU: ") + list(gpuTop, paren: true) + L("。", ". ") }
+        if !cpuTop.isEmpty { s = s + L("CPU 上变化最多的是 ", "Biggest changes on the CPU: ") + list(cpuTop, paren: true) + L("。", ". ") }
         if let b0 = c.bright.base, let b1 = c.bright.after, abs(b1 - b0) >= 0.03 {
-            s += String(format: "亮度从 %.0f%% 变到 %.0f%%，“其他”里的屏幕功率会跟着变。", b0 * 100, b1 * 100)
+            s = s + L(String(format: "亮度从 %.0f%% 变到 %.0f%%，“其他”里的屏幕功率会跟着变。", b0 * 100, b1 * 100),
+                      String(format: "Brightness went from %.0f%% to %.0f%%, so the screen power inside \"Other\" changes with it. ", b0 * 100, b1 * 100))
         }
-        if c.usb.after - c.usb.base >= 0.3 { s += "USB-C 口上接了设备在取电。" }
-        if top.isEmpty && gpuTop.isEmpty && cpuTop.isEmpty { s += "没有哪一块或哪个 App 单独变化明显。" }
-        return s
+        if c.usb.after - c.usb.base >= 0.3 { s = s + L("USB-C 口上接了设备在取电。", "A device is drawing power from a USB-C port. ") }
+        if top.isEmpty && gpuTop.isEmpty && cpuTop.isEmpty { s = s + L("没有哪一块或哪个 App 单独变化明显。", "No single part or app changed noticeably on its own.") }
+        return LocalizedText(s.zh, s.en.trimmingCharacters(in: .whitespaces))
     }
 }

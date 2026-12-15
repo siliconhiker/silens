@@ -167,7 +167,7 @@ final class AttributionTests: XCTestCase {
         let rows = (0..<16).map { i in row(100 + Double(i) * 30, 30, total: i < 8 ? 5 : 7, apps: [i < 8 ? a : b]) }
         let c = Attribution.compare(base: 70...310, after: 310...550, rows: rows, parts: Part.all(m5))
         XCTAssertEqual(c.gpu.items.first?.delta ?? 0, 2, accuracy: 1e-9)
-        XCTAssertTrue(Attribution.explain(c).contains("X（+2.00 W）"), Attribution.explain(c))
+        XCTAssertTrue(Attribution.explain(c).zh.contains("X（+2.00 W）"), Attribution.explain(c).zh)
     }
 }
 
@@ -223,7 +223,7 @@ final class FindingsTests: XCTestCase {
         var x = base()
         x.sleepHours = 8; x.sleepWh = 53.8 * 0.14; x.darkWakes = 11
         let f = Findings.evaluate(x).first { $0.kind == .sleep }!
-        XCTAssertTrue(f.title.contains("1.8%"), f.title)
-        XCTAssertTrue(f.advice.contains("11 次"))
+        XCTAssertTrue(f.title.zh.contains("1.8%"), f.title.zh); XCTAssertTrue(f.title.en.contains("1.8%"), f.title.en)
+        XCTAssertTrue(f.advice.zh.contains("11 次")); XCTAssertTrue(f.advice.en.contains("11 times"))
     }
 }

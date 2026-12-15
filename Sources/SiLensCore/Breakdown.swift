@@ -54,19 +54,24 @@ public struct Breakdown: Sendable, Equatable {
 /// 堆叠图和归因表里的一“块”。前面是芯片配置里的各模块，后面四个是所有芯片都有的固定块
 public struct Part: Identifiable, Sendable, Hashable {
     public var id: String
-    public var name: String
-    /// measured 实测 / inferred 推断 / diff 差值
+    public var name: LocalizedText
+    /// measured 实测 / inferred 推断 / diff 差值 / estimate 估算
     public var source: String
-    public var note: String?
+    public var note: LocalizedText?
 
     public static func all(_ p: ChipProfile) -> [Part] {
-        p.blocks.map { Part(id: $0.id, name: $0.name, source: $0.source, note: $0.note) } + [
-            Part(id: "rails_other", name: "其他有读数的部件", source: "measured", note: "有读数、但还没对出归属的电源轨之和"),
-            Part(id: "rest", name: "主轨其余", source: "diff", note: p.notes.rest),
-            Part(id: "usb", name: "USB-C 向外供电", source: "measured", note: "电池管理芯片报的各口输出功率"),
-            Part(id: "usb_loss", name: "USB-C 升压损耗", source: "estimate", note: "口上有设备取电时给外设升压的损耗，没有读数，按固定值估算"),
-            Part(id: "ac_loss", name: "电源输入损耗", source: "estimate", note: "接电源时整机是在适配器输入一侧量的，多了一级输入端转换。没有读数，按整机功率估算；正在充电时没测过，不拆"),
-            Part(id: "off", name: "其他", source: "diff", note: p.notes.off),
+        p.blocks.map { Part(id: $0.id, name: $0.title, source: $0.source, note: $0.help) } + [
+            Part(id: "rails_other", name: L("其他有读数的部件", "Other metered parts"), source: "measured",
+                 note: L("有读数、但还没对出归属的电源轨之和", "Sum of the power rails that have readings but haven't been matched to a part yet")),
+            Part(id: "rest", name: L("主轨其余", "Rest of main rail"), source: "diff", note: p.notes.restT),
+            Part(id: "usb", name: L("USB-C 向外供电", "USB-C power out"), source: "measured",
+                 note: L("电池管理芯片报的各口输出功率", "Output power of each port, as reported by the battery management chip")),
+            Part(id: "usb_loss", name: L("USB-C 升压损耗", "USB-C boost loss"), source: "estimate",
+                 note: L("口上有设备取电时给外设升压的损耗，没有读数，按固定值估算", "Loss from boosting voltage for a device drawing power from a port. Not metered; estimated as a fixed value")),
+            Part(id: "ac_loss", name: L("电源输入损耗", "Power input loss"), source: "estimate",
+                 note: L("接电源时整机是在适配器输入一侧量的，多了一级输入端转换。没有读数，按整机功率估算；正在充电时没测过，不拆",
+                         "On AC the whole-machine reading is taken on the adapter input side, which adds one input conversion stage. Not metered; estimated from total power. Not measured while charging, so not split out then")),
+            Part(id: "off", name: L("其他", "Other"), source: "diff", note: p.notes.offT),
         ]
     }
 }
