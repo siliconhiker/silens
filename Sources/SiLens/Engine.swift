@@ -48,6 +48,8 @@ final class Engine: ObservableObject {
         didSet { UserDefaults.standard.set(appSort.rawValue, forKey: "appSort"); appEMA = [:]; rankApps() }
     }
     @Published var appRows: [LiveApp] = []
+    /// 整机性能被限制（散热页和 App 页上方的提示条），每个周期取一次，不在画面里加锁读
+    @Published var clamp: Thermal.ClampState?
     @Published var appEnergy: [String: Double] = [:]
     private(set) var sparks: [AppKey: [Double]] = [:]
     private var appEMA: [AppKey: Double] = [:]
@@ -74,7 +76,7 @@ final class Engine: ObservableObject {
     /// 菜单栏上的数单独放在一个对象里，免得它每次变化都让窗口里所有视图重算
     let menu = MenuState()
     /// 工具栏上的共用时间窗（秒）：曲线、跳变、平均功耗都按它
-    @Published var window: Double = 3600 { didSet { olderAt = -1e9; refresh(force: true) } }
+    @Published var window: Double = 3600 { didSet { olderAt = -1e9; refresh(force: true); refreshAppEnergy(now: Clock.wall); if appSort == .energy { appEMA = [:]; rankApps() } } }
     static let windows: [Double] = [900, 3600, 21_600, 86_400, 604_800]
     /// 原始行（6 小时）之前的部分从分钟表现取；分钟表每 5 分钟重读一次
     private var older: [PowerRow] = []
@@ -125,7 +127,8 @@ final class Engine: ObservableObject {
         system = recorder.system
         split = recorder.split
         apps = recorder.apps
-        if let ts = split?.ts, ts != lastAppTs { lastAppTs = ts; updateApps(now: now) }
+        // 按 App 的那份每 30 秒一次，和整机系统读数一起出（没有芯片配置、没有分摊时也有）
+        if let ts = system?.ts, ts != lastAppTs { lastAppTs = ts; clamp = recorder.clamp; updateApps(now: now) }
         points = recorder.points(since: now - 900)
         battery = b
         thermalSince = recorder.thermalChanges.last?.ts
@@ -199,7 +202,16 @@ final class Engine: ObservableObject {
         }
         sparks = sparks.filter { alive.contains($0.key) }
         appEMA = appEMA.filter { alive.contains($0.key) }
-        // 累计能耗：6 小时以内按原始行里各 App 分到的功率 × 时长加；更长的用小时表
+        refreshAppEnergy(now: now)
+        for a in shown {
+            let v = sortValue(a)
+            appEMA[a.key] = appEMA[a.key].map { 0.75 * $0 + 0.25 * v } ?? v
+        }
+        rankApps()
+    }
+
+    /// 累计能耗：6 小时以内按原始行里各 App 分到的功率 × 时长加；更长的用小时表
+    private func refreshAppEnergy(now: Double) {
         if window <= 6 * 3600 {
             var e: [String: Double] = [:]
             for r in rows where r.ts > now - window { for a in r.apps { e[a.key, default: 0] += a.totalW * r.dt / 3600 } }
@@ -207,11 +219,6 @@ final class Engine: ObservableObject {
         } else if let store {
             appEnergy = Dictionary(store.ranking(hours: Int(window / 3600), now: now, mode: basicMode ? 3 : 2).map { ($0.app, $0.wh) }, uniquingKeysWith: +)
         }
-        for a in shown {
-            let v = sortValue(a)
-            appEMA[a.key] = appEMA[a.key].map { 0.75 * $0 + 0.25 * v } ?? v
-        }
-        rankApps()
     }
 
     func sortValue(_ a: LiveApp) -> Double {

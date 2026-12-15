@@ -5,14 +5,15 @@ import SwiftUI
 /// 字段、判定和排序和看板 index.html 的 #apps 一样
 struct AppsView: View {
     @EnvironmentObject var engine: Engine
-    @SceneStorage("appTableColumns3") private var columns = TableColumnCustomization<AppItem>()
+    @SceneStorage("appTableColumns") private var columns = TableColumnCustomization<AppItem>()
     @State private var selection: AppItem.ID?
-    @State private var expanded: Set<String> = []
+    @State private var bottomHeight: CGFloat = 120
 
     var body: some View {
         let items = AppItem.build(engine.appRows)
         VStack(alignment: .leading, spacing: 8) {
-            if let c = engine.recorder.clamp { ClampBanner(c: c) }
+            if let err = engine.error { Text(err.text).foregroundStyle(Theme.bad) }
+            if let c = engine.clamp { ClampBanner(c: c) }
             HStack(spacing: 10) {
                 Picker(T("排序", "Sort by"), selection: $engine.appSort) {
                     ForEach(AppSort.allCases) { Text($0.title).tag($0) }
@@ -22,8 +23,15 @@ struct AppsView: View {
                 Legend()
             }
             table(items)
-            if let item = Self.find(selection, in: items) { Inspector(item: item) }
-            SplitNote()
+            // 表下面的检查条和说明放进一个有高度上限的滚动区：窗口矮时不把整页撑高（页面不套 ScrollView）
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let item = Self.find(selection, in: items) { Inspector(item: item) }
+                    SplitNote()
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomHeight = $0 }
+            }
+            .frame(height: min(bottomHeight, 260))
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -54,11 +62,11 @@ struct AppsView: View {
         Table(items, children: \.children, selection: $selection, columnCustomization: $columns) {
             Group {
                 TableColumn("App") { (i: AppItem) in NameCell(item: i) }
-                    .width(min: 140, ideal: 180).customizationID("app").disabledCustomizationBehavior(.visibility)
+                    .width(min: 130, ideal: 160).customizationID("app").disabledCustomizationBehavior(.visibility)
                 TableColumn(T("判定", "Verdict")) { (i: AppItem) in VerdictCell(item: i) }
                     .width(min: 60, ideal: 72).customizationID("verdict")
                 TableColumn("CPU") { (i: AppItem) in CPUCell(item: i, scale: max(100, engine.appRows.map { $0.table?.cpuPct ?? $0.cpuPct }.max() ?? 100)) }
-                    .width(min: 96, ideal: 112).customizationID("cpu")
+                    .width(min: 88, ideal: 100).customizationID("cpu")
                 TableColumn(T("走势", "Trend")) { (i: AppItem) in SparkCell(values: i.app.flatMap { engine.sparks[$0.key] }) }
                     .width(min: 60, ideal: 80).customizationID("spark").defaultVisibility(.hidden)
                 TableColumn("GPU") { (i: AppItem) in NumCell(text: i.app.flatMap { $0.gpuPct >= 0.5 ? String(format: "%.0f%%", $0.gpuPct) : nil }) }
@@ -68,22 +76,22 @@ struct AppsView: View {
             }
             Group {
                 TableColumn(T("功耗", "Power")) { (i: AppItem) in PowerCell(item: i) }
-                    .width(min: 76, ideal: 96).customizationID("power")
+                    .width(min: 72, ideal: 88).customizationID("power")
                 TableColumn(T("累计能耗", "Energy")) { (i: AppItem) in NumCell(text: i.app.flatMap { a in engine.appEnergy[a.key.id].map(wh) }) }
                     .width(min: 60, ideal: 70).customizationID("energy").defaultVisibility(.hidden)
                 TableColumn("IPC") { (i: AppItem) in IPCCell(item: i) }
                     .width(min: 40, ideal: 50).customizationID("ipc").defaultVisibility(.hidden)
                 TableColumn(T("内存", "Memory")) { (i: AppItem) in NumCell(text: i.memBytes.map(mem)) }
-                    .width(min: 56, ideal: 70).customizationID("mem")
+                    .width(min: 56, ideal: 64).customizationID("mem")
                 TableColumn(T("磁盘", "Disk")) { (i: AppItem) in DiskCell(item: i) }
                     .width(min: 60, ideal: 76).customizationID("disk").defaultVisibility(.hidden)
                 TableColumn(T("排队", "Wait")) { (i: AppItem) in NumCell(text: i.schedWait.map { String(format: "%.0f%%", 100 * $0) }) }
                     .width(min: 44, ideal: 50).customizationID("wait").defaultVisibility(.hidden)
-                TableColumn(T("空闲唤醒/秒", "Wakes/s")) { (i: AppItem) in WakeCell(item: i) }
-                    .width(min: 56, ideal: 70).customizationID("wake")
+                TableColumn(T("空闲唤醒", "Wakes/s")) { (i: AppItem) in WakeCell(item: i) }
+                    .width(min: 50, ideal: 60).customizationID("wake")
             }
         }
-        .frame(minHeight: 240)
+        .frame(minHeight: 180)
     }
 }
 
@@ -235,7 +243,7 @@ struct CPUCell: View {
                 }
             }
             .frame(height: 6).background(Capsule().fill(.quaternary.opacity(0.5))).clipShape(Capsule())
-            Text(String(format: "%.1f%%", cpu)).monospacedDigit().frame(width: 52, alignment: .trailing)
+            Text(String(format: "%.1f%%", cpu)).monospacedDigit().frame(width: 46, alignment: .trailing)
         }
         .help(ps.map { T(String(format: "P 核 %.0f%% · E 核 %.0f%%", 100 * $0, 100 * (1 - $0)), String(format: "P cores %.0f%% · E cores %.0f%%", 100 * $0, 100 * (1 - $0))) } ?? "")
     }
@@ -433,6 +441,7 @@ struct Inspector: View {
 /// 表下的拆分说明：四路实测 = 底数 + 表里列出的 + 没列出的进程和内核
 struct SplitNote: View {
     @EnvironmentObject var engine: Engine
+    @AppStorage("appsHelpOpen") private var helpOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -445,7 +454,7 @@ struct SplitNote: View {
                        String(format: "P cores (incl. ANE) + E cores + CPU cache + GPU, measured: %.2f W = baseline %.2f W (can't be saved: P %@, E %@, cache %@, GPU %@; %@) + apps and system processes listed in the table %.2f W + unlisted processes and the kernel %.2f W. Whole Mac %@; the rest is the screen, memory, SSD, wireless and so on; see “Power & Heat”.",
                               s.rails, s.floorW, f("cpu_p"), f("cpu_e"), f("sram"), f("gpu"), Overview.floorSource(s.floorOverall).en, s.listedW, other, total)))
             }
-            DisclosureGroup(T("这张表怎么看", "How to read this table")) {
+            DisclosureGroup(T("这张表怎么看", "How to read this table"), isExpanded: $helpOpen) {
             Text(T("选中一行看全部字段；在表头上点右键可以打开更多列（走势、ANE、累计能耗、IPC、磁盘、排队）。CPU 100% 表示跑满一个核。“功耗”是 P 核（ANE 也在这一路）、E 核、CPU 缓存、GPU 四路实测功率减去底数后，按各应用组的模型能耗比例分给它的部分，所以已经包含它用 ANE 的电，大致是关掉它能省的电；不含屏幕、内存等整机部分。“累计能耗”按工具栏的时间窗算。“排队”是可运行时间里没排上核的比例；所有 App 同时很高时看表格上方的提示。排查待机耗电时把排序切到“空闲唤醒”或“P 核占用”。",
                    "Select a row to see every field; right-click the table header to show more columns (trend, ANE, energy, IPC, disk, wait). CPU 100% means one core fully busy. “Power” is the measured power of the P cores (the ANE shares this rail), E cores, CPU cache and GPU, minus their baseline, shared out to each app group by the chip's energy model. So it already includes the app's ANE use, and is roughly what quitting the app would save. Screen, memory and other whole-machine parts aren't included. “Energy” covers the time window in the toolbar. “Wait” is the share of time an app was ready to run but had no core; if every app shows it high at once, see the notice above the table. To hunt down battery drain while idle, sort by “Idle wake-ups” or “P-core use”."))
                 .frame(maxWidth: .infinity, alignment: .leading)

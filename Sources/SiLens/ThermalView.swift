@@ -12,7 +12,7 @@ struct ThermalSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(T("散热与降频", "Heat & throttling")).font(.title3.weight(.semibold))
-            if let c = engine.recorder.clamp { ClampBanner(c: c) }
+            if let c = engine.clamp { ClampBanner(c: c) }
             ThermalTiles()
             DisclosureGroup(isExpanded: $curves) {
                 ThermalChart().padding(.top, 6)

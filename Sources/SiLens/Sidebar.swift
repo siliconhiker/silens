@@ -29,7 +29,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     }
 
     /// 时间窗只对这几页有意义；别的页工具栏上不放
-    var usesWindow: Bool { self == .power || self == .diagnose }
+    var usesWindow: Bool { self == .power || self == .apps || self == .diagnose }
 }
 
 /// 主窗口：左侧栏，右边一页；工具栏放共用时间窗和整机瓦数

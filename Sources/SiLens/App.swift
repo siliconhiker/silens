@@ -85,7 +85,7 @@ struct RootView: View {
                             print(String(format: "APP\t%@\t%.1f\t%.2f\t%.0f\t%.3f\t%@\t%@\t%.1f\t%@\t%d",
                                          a.name, t?.cpuPct ?? -1, t?.ipc ?? -1, (t?.memBytes ?? 0) / 1_048_576, a.share?.totalW ?? -1,
                                          t?.schedWait.map { String(format: "%.2f", $0) } ?? "-", t?.verdict.label.zh ?? "-", a.idleWakeupsPerSec,
-                                         a.key.id, a.procs?.count ?? 0))
+                                         a.key.id, a.procs?.count ?? 0) + (a.hasUnreadable ? "\tMIXED" : ""))
                         }
                     }
                     print("WID \(w.windowNumber)"); fflush(stdout)
