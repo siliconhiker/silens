@@ -193,26 +193,6 @@ final class MenuState: ObservableObject {
     @Published var dot = false
 }
 
-enum Palette {
-    /// 芯片配置里的模块按顺序取色；后面四个固定块用固定的颜色
-    private static let blocks: [Color] = [
-        Color(red: 0.86, green: 0.33, blue: 0.27), Color(red: 0.95, green: 0.62, blue: 0.24), Color(red: 0.93, green: 0.80, blue: 0.36),
-        Color(red: 0.36, green: 0.66, blue: 0.42), Color(red: 0.56, green: 0.42, blue: 0.76), Color(red: 0.80, green: 0.45, blue: 0.62),
-        Color(red: 0.30, green: 0.62, blue: 0.66),
-    ]
-    private static let fixed: [String: Color] = [
-        "rails_other": Color(red: 0.60, green: 0.56, blue: 0.50), "rest": Color(red: 0.62, green: 0.66, blue: 0.72),
-        "usb": Color(red: 0.45, green: 0.72, blue: 0.86), "off": Color(red: 0.27, green: 0.52, blue: 0.85),
-        "usb_loss": Color(red: 0.62, green: 0.80, blue: 0.90), "ac_loss": Color(red: 0.55, green: 0.66, blue: 0.88),
-    ]
-
-    static func color(_ id: String, in parts: [Part]) -> Color {
-        if let c = fixed[id] { return c }
-        let i = parts.firstIndex { $0.id == id } ?? 0
-        return blocks[i % blocks.count]
-    }
-}
-
 /// 界面文字取当前语言的一份
 func T(_ zh: String, _ en: String) -> String { Lang.english ? en : zh }
 

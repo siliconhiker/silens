@@ -11,7 +11,7 @@ struct ContentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if let err = engine.error { Text(err.text).foregroundStyle(.red) }
+                if let err = engine.error { Text(err.text).foregroundStyle(Theme.bad) }
                 SummaryView()
                 Divider()
                 Picker("", selection: $tab) {
@@ -37,11 +37,11 @@ struct ContentView: View {
             Text("SiLens").font(.title2).fontWeight(.semibold)
             Text("\(engine.machine.brand) · \(engine.machine.model)").foregroundStyle(.secondary)
             if engine.basicMode {
-                Text(T("基础模式", "Basic mode")).font(.caption).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(.orange.opacity(0.2)))
+                Text(T("基础模式", "Basic mode")).font(.caption).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(Theme.warn.opacity(0.2)))
                     .help(T("这颗芯片（平台名 \(engine.machine.platform)）还没有芯片配置：能看整机功耗、按内核估算的排行和睡眠耗电，没有分解和依赖电源轨的判断。适配步骤见仓库的 docs/adapting-a-chip.md",
                              "This chip (platform \(engine.machine.platform)) has no chip profile yet: you get whole-machine power, a ranking from the kernel's estimates and sleep drain, but no breakdown or rail-based checks. See docs/adapting-a-chip.md in the repo to add one"))
             } else if let p = engine.profile, !p.verifiedModels.contains(engine.machine.model) {
-                Text(T("这份芯片配置没有在这个机型上核对过", "This chip profile hasn't been checked on this model")).font(.caption).foregroundStyle(.orange)
+                Text(T("这份芯片配置没有在这个机型上核对过", "This chip profile hasn't been checked on this model")).font(.caption).foregroundStyle(Theme.warn)
             }
             Spacer()
         }
@@ -66,15 +66,17 @@ struct ContentView: View {
 /// 第一屏：用电池时的平均功耗和续航，加上最多三条值得处理的耗电
 struct SummaryView: View {
     @EnvironmentObject var engine: Engine
-    static var spans: [(Double, String)] {
-        [(900, T(" 15 分钟", "15 minutes")), (3600, T(" 1 小时", "hour")), (21_600, T(" 6 小时", "6 hours")), (86_400, T("一天", "day")),
-         (259_200, T(" 3 天", "3 days")), (604_800, T(" 7 天", "7 days"))]
+    /// (秒, 选择器上的字, 句子里“过去……”的说法)
+    static var spans: [(Double, String, String)] {
+        [(900, T(" 15 分钟", "15 min"), T(" 15 分钟", "15 minutes")), (3600, T(" 1 小时", "1 hour"), T(" 1 小时", "hour")),
+         (21_600, T(" 6 小时", "6 hours"), T(" 6 小时", "6 hours")), (86_400, T("一天", "1 day"), T("一天", "day")),
+         (259_200, T(" 3 天", "3 days"), T(" 3 天", "3 days")), (604_800, T(" 7 天", "7 days"), T(" 7 天", "7 days"))]
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
-                let span = Self.spans.first { $0.0 == engine.avgWindow }?.1 ?? ""
+                let span = Self.spans.first { $0.0 == engine.avgWindow }?.2 ?? ""
                 if let a = engine.average, let w = a.battery {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(format: "%.1f W", w)).font(.system(size: 28, weight: .semibold)).monospacedDigit()
@@ -140,7 +142,7 @@ struct FindingCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                if f.persistent { Text(T("持续", "Ongoing")).font(.caption2).padding(.horizontal, 5).background(Capsule().fill(.red.opacity(0.18))) }
+                if f.persistent { Text(T("持续", "Ongoing")).font(.caption2).padding(.horizontal, 5).background(Capsule().fill(Theme.bad.opacity(0.18))) }
                 Text(f.title.text).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if let m = f.minutes, m >= 1 {

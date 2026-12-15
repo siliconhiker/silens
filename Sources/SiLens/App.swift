@@ -51,7 +51,7 @@ struct MenuLabel: View {
         HStack(spacing: 4) {
             if let icon = Self.icon { Image(nsImage: icon) }
             Text(state.title).monospacedDigit()
-            if state.dot { Text("●").font(.system(size: 7)).foregroundStyle(.orange) }
+            if state.dot { Text("●").font(.system(size: 7)).foregroundStyle(Theme.warn) }
         }
     }
 

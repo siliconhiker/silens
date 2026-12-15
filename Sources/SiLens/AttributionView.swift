@@ -14,7 +14,7 @@ struct JumpsBar: View {
                 ForEach(engine.jumps) { j in
                     Button { engine.compare(j) } label: {
                         Text(hm(j.t) + " ") + Text(String(format: "%@%.1f W", j.delta > 0 ? "+" : "−", abs(j.delta)))
-                            .foregroundColor(j.delta > 0 ? .red : .green)
+                            .foregroundColor(j.delta > 0 ? Theme.bad : Theme.ok)
                     }
                     .buttonStyle(.bordered).controlSize(.small)
                 }
@@ -75,7 +75,7 @@ struct AttributionView: View {
                     Text(String(format: f, item.after))
                     if comparable {
                         Text((item.delta > 0 ? "+" : item.delta < 0 ? "−" : "") + String(format: "%.\(digits)f", abs(item.delta)))
-                            .foregroundColor(item.delta > 0.005 ? .red : item.delta < -0.005 ? .green : .secondary)
+                            .foregroundColor(item.delta > 0.005 ? Theme.bad : item.delta < -0.005 ? Theme.ok : .secondary)
                     } else { Text("–").foregroundStyle(.secondary) }
                 }
             }
