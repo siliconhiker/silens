@@ -173,7 +173,7 @@ struct NameCell: View {
             HStack(spacing: 6) {
                 if let icon = info.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
                 else { Image(systemName: a.klass == .system ? "gearshape" : "terminal").foregroundStyle(.secondary).frame(width: 16) }
-                Text(info.name).foregroundStyle(color).lineLimit(1).truncationMode(.middle)
+                Text(info.name).foregroundStyle(color).lineLimit(1).truncationMode(.tail)
                 if a.klass != .system, let n = a.procs?.count, n > 1 {
                     Text(T("\(n) 进程", "\(n) procs")).font(.caption2).foregroundStyle(.secondary)
                 }
