@@ -14,6 +14,9 @@
 //   siprobe watch <pid> <秒>          量一个进程（比如 SiLens 自己）在这段时间里的 CPU、其中 P 核的比例、空闲唤醒、磁盘写入。验收自身开销用
 //   siprobe fill-history <目录>       往一个空的数据目录里灌满 6 小时原始数据和 30 天小时汇总（合成的），用来在“历史已存满”的状态下验收开销
 //   siprobe export [秒]               把这台机器的基本事实导出成一份 JSON，附在适配新芯片的拉取请求里（默认平均 10 秒）
+//   siprobe coalitions [秒]          各应用组这段时间的 CPU、GPU、ANE 模型功率和 CPU 时间（默认 5 秒），按应用组 id 列，JSON
+//   siprobe ioreport [秒]            IOReport 一次取样：各簇频率和忙碌、在跑的核数、GPU、CLPC 模型功率、内存带宽、片上各域（默认 5 秒），JSON
+//   siprobe temps                    按芯片配置的温度分组读一遍，JSON
 //   siprobe calibrate-screen          扫 11 档亮度，量“其他”那一块，打印可以贴进芯片配置的 screen 段（约 4 分钟）
 import Foundation
 import SiLensCore
@@ -51,6 +54,59 @@ func json(_ v: Any) -> String {
 }
 
 switch args.first ?? "info" {
+case "coalitions":
+    let secs = args.count > 1 ? Double(args[1]) ?? 5 : 5
+    guard Coalitions.available else { fail("这个系统没有 coalition_info_resource_usage。") }
+    let a = Coalitions.snapshot()
+    Thread.sleep(forTimeInterval: secs)
+    let b = Coalitions.snapshot()
+    let dt = b.t - a.t
+    var rows: [[String: Any]] = []
+    for (cid, u) in b.usage {
+        guard let p = a.usage[cid] else { continue }
+        let d = u.minus(p)
+        guard d.cpuTime > 0 || d.gpuTime > 0 || d.aneEnergyJ > 0 else { continue }
+        let pid = b.members[cid]?.min() ?? 0
+        rows.append(["cid": cid, "pids": b.members[cid]?.count ?? 0, "first": IdentityResolver.path(pid).split(separator: "/").last.map(String.init) ?? "",
+                     "cpu_pct": 100 * d.cpuTime / dt, "p_share": d.cpuTime > 0 ? d.cpuPTime / d.cpuTime : 0,
+                     "cpu_model_w": d.energyJ / dt, "gpu_model_w": d.gpuEnergyJ / dt, "ane_w": d.aneEnergyJ / dt,
+                     "gpu_pct": 100 * d.gpuTime / dt, "idle_wakeups_s": d.idleWakeups / dt, "mem_gb": d.footprint / 1073741824])
+    }
+    rows.sort { ($0["cpu_pct"] as! Double) > ($1["cpu_pct"] as! Double) }
+    print(json(["dt": dt, "groups": rows]))
+case "ioreport":
+    let secs = args.count > 1 ? Double(args[1]) ?? 5 : 5
+    let prof = ChipRegistry.profile(for: machine)
+    let ior = IOReportSampler(clpc: prof?.clpcForThisOS)
+    let dv = DVFS.current
+    _ = ior.take(dt: 0)
+    let t0 = Clock.uptime
+    Thread.sleep(forTimeInterval: secs)
+    let dt = Clock.uptime - t0
+    guard let s = ior.take(dt: dt) else { fail("IOReport 不可用。caps=\(ior.caps.rawValue)") }
+    var out: [String: Any] = ["dt": dt, "caps": ior.caps.rawValue, "channels": s.residency.keys.sorted(),
+                              "dvfs": ["e_mhz": dv.eMHz ?? [], "p_mhz": dv.pMHz ?? [], "gpu_mhz": dv.gpuMHz ?? []]]
+    for (k, chan, tab) in [("p", "PCPU", dv.pMHz), ("e", "ECPU", dv.eMHz)] {
+        if let st = s.residency[chan] {
+            let c = Thermal.cluster(st, tableMHz: tab)
+            out[k] = ["ghz": c.ghz as Any, "cap": c.cap as Any, "busy": c.busy as Any, "cores": Thermal.cores(s.residency, cluster: chan) as Any]
+        }
+    }
+    if let g = s.residency["GPUPH"] { let r = Thermal.gpu(g, tableMHz: dv.gpuMHz); out["gpu"] = ["ghz": r.ghz as Any, "busy": r.busy as Any, "use": r.use as Any] }
+    if let c = s.clpc { out["clpc_w"] = c.mapValues { $0 / dt } }
+    out["mem_rd"] = s.memRead as Any; out["mem_wr"] = s.memWrite as Any
+    if !s.pmp.isEmpty { out["pmp_w"] = s.pmp.mapValues { $0 / dt } }
+    print(json(out.mapValues { $0 is NSNull ? NSNull() : $0 }))
+case "temps":
+    let prof = requireProfile()
+    let keys = SMC.floatKeys { prof.wantsTemperature($0) }
+    let smc = Dictionary(uniqueKeysWithValues: keys.compactMap { k in SMC.read(k).map { (k.name, $0) } })
+    var out: [String: Any] = ["keys_read": keys.count]
+    for (name, g) in (prof.temperature ?? [:]).sorted(by: { $0.key < $1.key }) {
+        let v = Thermal.pick(g, smc: smc) { g.hidProduct.flatMap { HIDTemperature.max(productPrefix: $0) } }
+        out[name] = ["max": v.values.max() as Any, "keys": v]
+    }
+    print(json(out))
 case "export":
     // 适配新芯片时附在拉取请求里的“机器事实”：平台名、机型、全部功率键的平均读数、每个核的类型、电池的键、GPU 客户端能不能读
     let secs = args.count > 1 ? Double(args[1]) ?? 10 : 10
@@ -225,6 +281,11 @@ case "bench":
     print(String(format: "窗口列表和遮挡        %.2f ms", cpuMS(10) { _ = Presence.visiblePids(Presence.windows()) }))
     print(String(format: "各簇忙碌时间          %.2f ms", cpuMS(20) { _ = CPUTopology.busySeconds() }))
     print(String(format: "电池状态              %.2f ms", cpuMS(20) { _ = Battery.state() }))
+    let prof = requireProfile(), ior = IOReportSampler(clpc: prof.clpcForThisOS)
+    let tkeys = SMC.floatKeys(where: prof.wantsTemperature)
+    print(String(format: "应用组账（全部）      %.2f ms", cpuMS(10) { _ = Coalitions.snapshot() }))
+    print(String(format: "IOReport 取样         %.2f ms", cpuMS(20) { _ = ior.take(dt: 5) }))
+    print(String(format: "温度键 %d 个          %.2f ms", tkeys.count, cpuMS(20) { for k in tkeys { _ = SMC.read(k) } }))
 
 case "calibrate-screen":
     // 各档的顺序是打乱的，第二遍顺序相反：机器慢慢变热、后台负载漂移带来的误差不会全压在高亮度或低亮度一头

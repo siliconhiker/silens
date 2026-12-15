@@ -212,5 +212,57 @@
       "label": "配置值（不是读数）",
       "note": "恒为 0.8 W，不随负载变化"
     }
+  },
+  "clpc": [
+    {
+      "driver": "com.apple.driver.AppleT8142CLPC",
+      "osMajor": 27,
+      "channels": {
+        "cpu": "0x1043708744",
+        "gpu": "0x196a010933",
+        "ane": "0x18bc5efdf0",
+        "dram": "0x1ae13633aa",
+        "dcs": "0x1b2b8d7fec",
+        "pkg": "0x09a65ab9a8"
+      }
+    }
+  ],
+  "temperature": {
+    "cpuP": {
+      "pattern": "Tp.*",
+      "preferSuffix": "a"
+    },
+    "cpuE": {
+      "pattern": "Te.*",
+      "preferSuffix": "a"
+    },
+    "gpu": {
+      "pattern": "Tg.*",
+      "hidProduct": "GPU MTR Temp Sensor"
+    },
+    "ane": {
+      "pattern": "Ta.*",
+      "preferSuffix": "a"
+    },
+    "skin": {
+      "keys": [
+        "TVS0",
+        "TVS1"
+      ]
+    },
+    "palm": {
+      "keys": [
+        "Ts0P",
+        "Ts1P"
+      ],
+      "fallbackKeys": [
+        "TPSP",
+        "TCHP",
+        "TIOP"
+      ]
+    },
+    "battery": {
+      "pattern": "TB.T"
+    }
   }
 }

@@ -39,6 +39,7 @@ SiLens 是一个运行在 Apple Silicon（macOS 14+）上的常驻菜单栏功�
    - **半自动（默认推荐，最稳、不空转）**：Claude 写好 `.collab/request.md` 后停下提示用户；用户在 Antigravity 对 Gemini 发一句“处理 `.collab/request.md`”；Gemini 处理完提示用户后，再让 Claude 读取 `.collab/response.md`。
    - **全自动（按需开启）**：在 Antigravity 中用 `/schedule` 定时检查 `.collab/request.md`（当 `request.md` 存在且无 `.collab/done`，或 `request.md` 修改时间晚于 `.collab/done` 时自动执行）；Claude 等待 `.collab/done` 出现后直接读取 `.collab/response.md`。
 3. **Gemini 回写结论**：Gemini 读取 `.collab/request.md` 并核对仓库源码与 `git diff`，将完整审阅意见写入 `.collab/response.md`（首行回显请求编号），**最后创建/更新 `.collab/done`**。
+4. **Claude 归档留痕**：Claude 读完 `response.md` 后，把本轮的请求和结论一起存档为 `.collab/request-roundN.md`、`.collab/response-roundN.md`（N 为轮次，跨任务累加时可加前缀，如 `plan03-round2`），再开始下一轮。存档文件只增不改，`request.md` / `response.md` 始终是当前这一轮。
 
 ### 2.3 任务闭环流转
 

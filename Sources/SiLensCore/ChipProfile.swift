@@ -40,6 +40,54 @@ public struct ChipProfile: Codable, Sendable {
     /// USB-C 口上有设备取电时的升压损耗，按固定值估算，W
     public var usbBoostLossWatts: Double?
 
+    // 以下是 0.3 加的可省字段
+
+    /// CLPC 隐藏能耗通道：按驱动包名和系统大版本给出 6 个通道号。对不上就不订阅
+    public var clpc: [CLPC]?
+    /// 温度分组（cpuP、cpuE、gpu、ane、skin、palm、battery），每组取最大值
+    public var temperature: [String: TempGroup]?
+
+    public struct CLPC: Codable, Sendable {
+        /// AppleCLPC 驱动的 CFBundleIdentifier
+        public var driver: String
+        /// 通道号只在这个系统大版本上核对过
+        public var osMajor: Int
+        /// cpu gpu ane dram dcs pkg -> 通道号（十六进制字符串）
+        public var channels: [String: String]
+        public var ids: [String: UInt64] { channels.compactMapValues { UInt64($0.hasPrefix("0x") ? String($0.dropFirst(2)) : $0, radix: 16) } }
+    }
+
+    public struct TempGroup: Codable, Sendable {
+        /// 整个键名匹配的正则
+        public var pattern: String?
+        /// 或者直接列出键名
+        public var keys: [String]?
+        /// 同组里以这个后缀结尾的键和以 z 结尾的键成对出现时，只取这个后缀的（M1 的 *z 叠了固定裕量）
+        public var preferSuffix: String?
+        /// 本组一个都读不到时退回这些键
+        public var fallbackKeys: [String]?
+        /// 本组一个都读不到时退回 HID 传感器（产品名前缀）
+        public var hidProduct: String?
+
+        public func matches(_ key: String) -> Bool {
+            if let keys, keys.contains(key) { return true }
+            if let pattern, let re = RegexCache.get(pattern) { return (try? re.wholeMatch(in: key)) != nil }
+            return false
+        }
+    }
+
+    /// 当前系统用得上的 CLPC 通道号
+    public var clpcForThisOS: CLPC? {
+        let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        return clpc?.first { $0.osMajor == major }
+    }
+
+    /// 温度分组要读的 SMC 键（每个点读一次，不进每秒那一档）
+    public func wantsTemperature(_ key: String) -> Bool {
+        guard let temperature else { return false }
+        return temperature.values.contains { $0.matches(key) || ($0.fallbackKeys ?? []).contains(key) }
+    }
+
     /// 各个 SMC 键的标注（电源轨读数页上显示）。label 是短名，note 是鼠标悬停时的说明和证据。模块（blocks）里的键不用再写
     public var keyNotes: [String: KeyNote]?
 

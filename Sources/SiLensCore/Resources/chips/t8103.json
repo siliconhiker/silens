@@ -211,5 +211,57 @@
       "label": "配置值（不是读数）",
       "note": "M1 上恒为 1 W，不随负载变化"
     }
+  },
+  "clpc": [
+    {
+      "driver": "com.apple.driver.AppleT8103CLPCv3",
+      "osMajor": 27,
+      "channels": {
+        "cpu": "0x102cdd31f2",
+        "gpu": "0x1921becf42",
+        "ane": "0x180667fb81",
+        "dram": "0x1ac0c20839",
+        "dcs": "0x1b31d3e1e7",
+        "pkg": "0x09d6858d06"
+      }
+    }
+  ],
+  "temperature": {
+    "cpuP": {
+      "pattern": "Tp.*",
+      "preferSuffix": "a"
+    },
+    "cpuE": {
+      "pattern": "Te.*",
+      "preferSuffix": "a"
+    },
+    "gpu": {
+      "pattern": "Tg.*",
+      "hidProduct": "GPU MTR Temp Sensor"
+    },
+    "ane": {
+      "pattern": "Ta.*",
+      "preferSuffix": "a"
+    },
+    "skin": {
+      "keys": [
+        "TVS0",
+        "TVS1"
+      ]
+    },
+    "palm": {
+      "keys": [
+        "Ts0P",
+        "Ts1P"
+      ],
+      "fallbackKeys": [
+        "TPSP",
+        "TCHP",
+        "TIOP"
+      ]
+    },
+    "battery": {
+      "pattern": "TB.T"
+    }
   }
 }
