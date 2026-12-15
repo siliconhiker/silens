@@ -30,7 +30,9 @@
       "group": "CPU",
       "source": "inferred",
       "note": "PP0b。1 / 4 个 P 核跑满时 3.45 / 8.03 W（4 线程纯整数约 6.8–7.0 W，电压 0.94–0.95 V）；GPU 满载时基本不动（0.13–0.15 W）",
-      "role": "cpu_p"
+      "role": "cpu_p",
+      "nameEn": "P cores",
+      "noteEn": "PP0b. 3.45 / 8.03 W with 1 / 4 P cores fully loaded (about 6.8–7.0 W for 4 threads of pure integer work, 0.94–0.95 V); barely moves with the GPU full (0.13–0.15 W)"
     },
     {
       "id": "cpu_e",
@@ -41,7 +43,9 @@
       "group": "CPU",
       "source": "inferred",
       "note": "PPbb。4 个后台 QoS 线程跑满时 0.66 W（低频 0.67 V 约 0.38 W），8 线程全核跑满时 0.70–0.91 W（0.86 V）；只跑 P 核或 GPU 时不动",
-      "role": "cpu_e"
+      "role": "cpu_e",
+      "nameEn": "E cores",
+      "noteEn": "PPbb. 0.66 W with 4 background-QoS threads fully loaded (about 0.38 W at low frequency, 0.67 V); 0.70–0.91 W with all 8 cores loaded (0.86 V); doesn't move when only P cores or the GPU run"
     },
     {
       "id": "sram",
@@ -52,7 +56,9 @@
       "group": "CPU",
       "source": "inferred",
       "note": "PP7b。空闲 0–0.05 W，1 / 4 个 P 核跑满时 1.04 / 1.32 W，E 核负载 0.47 W，GPU 满载几乎不动（0.03–0.08 W）；电压最低停在 0.84 V、P 核满载升至 1.08 V，符合两簇共用缓存 SRAM 供电特征",
-      "role": "cpu_shared"
+      "role": "cpu_shared",
+      "nameEn": "CPU cache",
+      "noteEn": "PP7b. 0–0.05 W idle, 1.04 / 1.32 W with 1 / 4 P cores full, 0.47 W under E core load, barely moves with the GPU full (0.03–0.08 W); voltage floors at 0.84 V and rises to 1.08 V with P cores full, consistent with a cache SRAM supply shared by both clusters"
     },
     {
       "id": "gpu",
@@ -62,7 +68,9 @@
       ],
       "source": "inferred",
       "note": "PP1b。离屏 Metal 计算两轮满载实测 6.11 / 6.12 W（0.91 V），其余 CPU / SSD 负载下不动",
-      "role": "gpu"
+      "role": "gpu",
+      "nameEn": "GPU",
+      "noteEn": "PP1b. 6.11 / 6.12 W (0.91 V) measured over two rounds of fully loaded offscreen Metal compute; doesn't move under other CPU / SSD loads"
     },
     {
       "id": "dram",
@@ -73,7 +81,9 @@
         "PP9b"
       ],
       "source": "inferred",
-      "note": "PR4b + PP2b + PP9b。4 线程流式拷贝对比 4 线程纯计算交替两轮，PP0b 反而下降 1.19 W，只有这三路同步大涨：PR4b +1.52 / +1.53 W（1.05–1.06 V 恒压，对应 LPDDR4X 颗粒供电 VDD2），PP2b +0.43 / +0.41 W（0.87 V），PP9b +0.23 / +0.22 W（0.77 V）。M1 上没有 PP4b"
+      "note": "PR4b + PP2b + PP9b。4 线程流式拷贝对比 4 线程纯计算交替两轮，PP0b 反而下降 1.19 W，只有这三路同步大涨：PR4b +1.52 / +1.53 W（1.05–1.06 V 恒压，对应 LPDDR4X 颗粒供电 VDD2），PP2b +0.43 / +0.41 W（0.87 V），PP9b +0.23 / +0.22 W（0.77 V）。M1 上没有 PP4b",
+      "nameEn": "Memory",
+      "noteEn": "PR4b + PP2b + PP9b. Alternating two rounds of 4-thread streaming copy against 4-thread pure compute, PP0b actually fell 1.19 W while only these three rose together: PR4b +1.52 / +1.53 W (constant 1.05–1.06 V, matching the LPDDR4X VDD2 supply), PP2b +0.43 / +0.41 W (0.87 V), PP9b +0.23 / +0.22 W (0.77 V). M1 has no PP4b"
     },
     {
       "id": "ssd",
@@ -82,7 +92,9 @@
         "PR6b"
       ],
       "source": "inferred",
-      "note": "PR6b（2.59 V，NAND 闪存颗粒供电 VCC）。空闲及 CPU / GPU / 内存负载下恒为 0.000 W；无缓存连续读写实测 0.93 W（纯直写 2.63 GB/s 约 1.12 W，纯直读 2.97 GB/s 约 1.02 W）。SSD 控制器与转换损耗约 1.8 W 留在“主轨其余”里"
+      "note": "PR6b（2.59 V，NAND 闪存颗粒供电 VCC）。空闲及 CPU / GPU / 内存负载下恒为 0.000 W；无缓存连续读写实测 0.93 W（纯直写 2.63 GB/s 约 1.12 W，纯直读 2.97 GB/s 约 1.02 W）。SSD 控制器与转换损耗约 1.8 W 留在“主轨其余”里",
+      "nameEn": "SSD (NAND)",
+      "noteEn": "PR6b (2.59 V, NAND flash VCC supply). Always 0.000 W idle and under CPU / GPU / memory load; 0.93 W measured under uncached sequential reads and writes (about 1.12 W for pure direct writes at 2.63 GB/s, about 1.02 W for pure direct reads at 2.97 GB/s). About 1.8 W of SSD controller and conversion loss stays in \"Rest of main rail\""
     }
   ],
   "notes": {
@@ -92,7 +104,14 @@
     "mainSub": "SoC、内存、SSD",
     "restSub": "片上辅域、转换损耗、SSD 控制器",
     "outsideSub": "屏幕、无线、USB-C 供电",
-    "offSub": "屏幕、Wi-Fi/蓝牙等不走主轨的部分"
+    "offSub": "屏幕、Wi-Fi/蓝牙等不走主轨的部分",
+    "restEn": "Main rail PMVC (3.8 V) minus the sum of the 24 metered rails; no sensor of its own. On M1 it has four parts: ① a board / PMIC base of about 0.35–0.45 W (with the system running and only the display off, PMVC drops to 0.3–0.5 W); ② about 0.5 W of on-chip blocks without their own rail while the screen is on (SOC_REST, the display engine DISP, GPU cache, media engines); ③ step-down conversion loss (about 0.25–0.30 per single-rail step; linear fit over 11 non-SSD loads on 2026-12-13: rest of main rail ≈ 1.28 + 0.37 × sum of the rails); ④ SSD controller and conversion loss during sustained reads and writes (about 1.8 W). The M1's Wi-Fi / Bluetooth isn't here",
+    "offEn": "Whole machine PSTR − main rail PMVC − USB-C power out: the parts not on the main power rail, on M1 mostly the screen (backlight plus panel driver) and the BCM4378 wireless combo chip (Wi-Fi 6 + Bluetooth 5.0). Measured about 1.62 W at 0% brightness, of which about 0.60 W is both radios idle (about 0.56 W Wi-Fi only, 0.27 W Bluetooth only, about 0.88 W while downloading) and about 0.8–1.0 W the panel driver TCON / row-column ICs; with the display off (Display Sleep) it drops to about 0.33 W (Wi-Fi power-save standby). 0% → 100% backlight adds about 2.8 W; keyboard backlight and similar are here too. The input conversion loss on AC and the USB boost loss aren't calibrated or split out on M1 yet",
+    "totalEn": "PSTR. Matches the fuel gauge V×I / SystemLoad on battery and the adapter input PDTR on AC. The M1's PPBR and Pb0f have a zero offset of about +1.8–2.5 W (still reading about 2.5 W on AC with 0 mA battery current), so they aren't used",
+    "mainSubEn": "SoC, memory, SSD",
+    "restSubEn": "On-chip auxiliary domains, conversion loss, SSD controller",
+    "outsideSubEn": "Screen, wireless, USB-C power",
+    "offSubEn": "Screen, Wi-Fi / Bluetooth and other parts off the main rail"
   },
   "screen": {
     "MacBookAir10,1": {
@@ -161,55 +180,81 @@
   "keyNotes": {
     "PSTR": {
       "label": "整机",
-      "note": "系统总功率，M1 上 SiLens 的“整机”读这个。用电池时与电量计 V×I / SystemLoad 吻合；接电源不充电时与适配器输入 PDTR 吻合"
+      "note": "系统总功率，M1 上 SiLens 的“整机”读这个。用电池时与电量计 V×I / SystemLoad 吻合；接电源不充电时与适配器输入 PDTR 吻合",
+      "labelEn": "Whole machine",
+      "noteEn": "Total system power; on M1 SiLens's \"Whole machine\" reads this. Matches the fuel gauge V×I / SystemLoad on battery, and the adapter input PDTR on AC when not charging"
     },
     "PDTR": {
       "label": "适配器输入",
-      "note": "电源适配器输入的功率。用电池时恒为 0；大于 0.5 W 时当作接着电源"
+      "note": "电源适配器输入的功率。用电池时恒为 0；大于 0.5 W 时当作接着电源",
+      "labelEn": "Adapter input",
+      "noteEn": "Power coming in from the power adapter. Always 0 on battery; above 0.5 W counts as on AC"
     },
     "PPBR": {
       "label": "电池放电（有偏置）",
-      "note": "M1 上存在约 +1.8–2.5 W 零点偏置（用电池时比 PSTR 高约 1.9–2.3 W；接电源且电池电流 0 mA 时仍读约 2.5 W），不用于整机或接电源判断"
+      "note": "M1 上存在约 +1.8–2.5 W 零点偏置（用电池时比 PSTR 高约 1.9–2.3 W；接电源且电池电流 0 mA 时仍读约 2.5 W），不用于整机或接电源判断",
+      "labelEn": "Battery discharge (offset)",
+      "noteEn": "On M1 it has a zero offset of about +1.8–2.5 W (about 1.9–2.3 W above PSTR on battery; still about 2.5 W on AC with 0 mA battery current), so it isn't used for the total or for detecting AC"
     },
     "Pb0f": {
       "label": "电量计 V×I（有偏置）",
-      "note": "M1 上与 PPBR 同步偏高约 1.9–2.5 W，不采用"
+      "note": "M1 上与 PPBR 同步偏高约 1.9–2.5 W，不采用",
+      "labelEn": "Fuel gauge V×I (offset)",
+      "noteEn": "On M1 it reads about 1.9–2.5 W high along with PPBR; not used"
     },
     "PMVC": {
       "label": "主电源轨",
-      "note": "约 3.8 V 的主电源轨：SoC、内存、SSD 都从它取电（M1 的 Wi-Fi / 蓝牙不走此轨）。整机 PSTR − 它 − USB 向外供电 = “其他”"
+      "note": "约 3.8 V 的主电源轨：SoC、内存、SSD 都从它取电（M1 的 Wi-Fi / 蓝牙不走此轨）。整机 PSTR − 它 − USB 向外供电 = “其他”",
+      "labelEn": "Main power rail",
+      "noteEn": "The ~3.8 V main power rail: the SoC, memory and SSD all draw from it (the M1's Wi-Fi / Bluetooth doesn't). Total PSTR − this − USB-C power out = \"Other\""
     },
     "PHPC": {
       "label": "主轨另一读数（疑似）",
-      "note": "M1 上所有负载下几乎与 PMVC 相等（空闲 3.57 / 3.60 W，P 核满载 16.07 / 16.02 W，GPU 满载 9.58 / 9.54 W，内存拷贝 18.39 / 18.46 W）。不计入分解"
+      "note": "M1 上所有负载下几乎与 PMVC 相等（空闲 3.57 / 3.60 W，P 核满载 16.07 / 16.02 W，GPU 满载 9.58 / 9.54 W，内存拷贝 18.39 / 18.46 W）。不计入分解",
+      "labelEn": "Second main-rail reading (suspected)",
+      "noteEn": "On M1 almost equal to PMVC under every load (3.57 / 3.60 W idle, 16.07 / 16.02 W with P cores full, 9.58 / 9.54 W with the GPU full, 18.39 / 18.46 W during memory copy). Not counted in the breakdown"
     },
     "PHPS": {
       "label": "SoC 供电（疑似）",
-      "note": "跟着 CPU / GPU 负载一起涨（空闲 2.85 W，P 核满载 13.64 W，GPU 满载 9.58 W），SSD 读写时明显低于 PMVC（7.17 vs 12.21 W）。不计入分解"
+      "note": "跟着 CPU / GPU 负载一起涨（空闲 2.85 W，P 核满载 13.64 W，GPU 满载 9.58 W），SSD 读写时明显低于 PMVC（7.17 vs 12.21 W）。不计入分解",
+      "labelEn": "SoC supply (suspected)",
+      "noteEn": "Rises with CPU / GPU load (2.85 W idle, 13.64 W with P cores full, 9.58 W with the GPU full), and is clearly below PMVC during SSD reads and writes (7.17 vs 12.21 W). Not counted in the breakdown"
     },
     "PRab": {
       "label": "内存相关小轨（候选）",
-      "note": "4 线程流式拷贝两轮均从 0.000 W 升到 0.044–0.045 W，其余负载下恒为 0 W。因幅度小且未单独确认，留在“其他部件”里"
+      "note": "4 线程流式拷贝两轮均从 0.000 W 升到 0.044–0.045 W，其余负载下恒为 0 W。因幅度小且未单独确认，留在“其他部件”里",
+      "labelEn": "Small memory-related rail (candidate)",
+      "noteEn": "Rose from 0.000 W to 0.044–0.045 W in both rounds of 4-thread streaming copy, and is 0 W under every other load. Small and not separately confirmed, so it stays in \"Other parts\""
     },
     "PR8l": {
       "label": "存储/IO 小轨（候选）",
-      "note": "空闲及 CPU / GPU 负载约 0.038–0.044 W，SSD 连续读写时升至 0.133 W（+0.09 W）。未定论，留在“其他部件”里"
+      "note": "空闲及 CPU / GPU 负载约 0.038–0.044 W，SSD 连续读写时升至 0.133 W（+0.09 W）。未定论，留在“其他部件”里",
+      "labelEn": "Small storage / IO rail (candidate)",
+      "noteEn": "About 0.038–0.044 W idle and under CPU / GPU load, rising to 0.133 W (+0.09 W) during sequential SSD reads and writes. Not conclusive; stays in \"Other parts\""
     },
     "PRcl": {
       "label": "存储/IO 小轨（候选）",
-      "note": "空闲约 0.048–0.066 W，SSD 连续读写时升至 0.120 W（+0.06 W）。未定论，留在“其他部件”里"
+      "note": "空闲约 0.048–0.066 W，SSD 连续读写时升至 0.120 W（+0.06 W）。未定论，留在“其他部件”里",
+      "labelEn": "Small storage / IO rail (candidate)",
+      "noteEn": "About 0.048–0.066 W idle, rising to 0.120 W (+0.06 W) during sequential SSD reads and writes. Not conclusive; stays in \"Other parts\""
     },
     "PHPB": {
       "label": "功率上限（不是读数）",
-      "note": "M1 上恒为 65 W，不随负载变化"
+      "note": "M1 上恒为 65 W，不随负载变化",
+      "labelEn": "Power limit (not a reading)",
+      "noteEn": "Always 65 W on M1; doesn't change with load"
     },
     "PZl0": {
       "label": "上限或配置值（不是读数）",
-      "note": "M1 上恒为 65 W，不随负载变化"
+      "note": "M1 上恒为 65 W，不随负载变化",
+      "labelEn": "Limit or config value (not a reading)",
+      "noteEn": "Always 65 W on M1; doesn't change with load"
     },
     "PHPM": {
       "label": "配置值（不是读数）",
-      "note": "M1 上恒为 1 W，不随负载变化"
+      "note": "M1 上恒为 1 W，不随负载变化",
+      "labelEn": "Config value (not a reading)",
+      "noteEn": "Always 1 W on M1; doesn't change with load"
     }
   },
   "clpc": [

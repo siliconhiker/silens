@@ -53,3 +53,15 @@ final class L10nTests: XCTestCase {
         XCTAssertNil(GroupKeyer.displayName(key: "com.apple.Safari"))
     }
 }
+
+extension L10nTests {
+    /// 两份内置芯片配置：各块、说明、键标注都要有英文
+    func testChipProfilesHaveEnglish() throws {
+        for id in ["t8142", "t8103"] {
+            let p = try XCTUnwrap(ChipRegistry.loadAll().first { $0.id == id }, id)
+            for b in p.blocks { XCTAssertNotNil(b.nameEn, "\(id).\(b.id)"); check(b.title, b.id); check(b.help, b.id) }
+            for t in [p.notes.restT, p.notes.offT, p.notes.totalT] { XCTAssertNotEqual(t.zh, t.en, id); check(t, id) }
+            for (k, n) in p.keyNotes ?? [:] { XCTAssertNotNil(n.noteEn, "\(id).\(k)"); check(n.title, k); check(n.help, k) }
+        }
+    }
+}

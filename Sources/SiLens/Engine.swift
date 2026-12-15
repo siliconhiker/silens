@@ -26,9 +26,11 @@ final class Engine: ObservableObject {
     @Published var ranking: [Store.RankRow] = []
     @Published var rankBlocks: [String: Double] = [:]
     @Published var rankHours = 24 { didSet { refreshRanking() } }
-    /// 结论页平均功耗的时间窗（秒）
-    @Published var avgWindow: Double = 3600 { didSet { refreshAverage() } }
     @Published var average: Average?
+    /// 侧栏选中的页，下次打开还停在这一页
+    @Published var page: Page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .overview {
+        didSet { UserDefaults.standard.set(page.rawValue, forKey: "page") }
+    }
 
     struct Average {
         /// 用电池时的平均；这段时间用电池不足 5 分钟时为 nil
@@ -46,8 +48,14 @@ final class Engine: ObservableObject {
     }
     /// 菜单栏上的数单独放在一个对象里，免得它每次变化都让窗口里所有视图重算
     let menu = MenuState()
-    /// 图上显示多长时间（秒）
-    @Published var window: Double = 3600 { didSet { refresh(force: true) } }
+    /// 工具栏上的共用时间窗（秒）：曲线、跳变、平均功耗都按它
+    @Published var window: Double = 3600 { didSet { olderAt = -1e9; refresh(force: true) } }
+    static let windows: [Double] = [900, 3600, 21_600, 86_400, 604_800]
+    /// 原始行（6 小时）之前的部分从分钟表现取；分钟表每 5 分钟重读一次
+    private var older: [PowerRow] = []
+    private var olderAt = -1e9
+    /// 当前时间窗里的全部行：6 小时以内是 30 秒一行，更早的是 1 分钟一行（没有逐 App 记录）
+    private(set) var history: [PowerRow] = []
 
     private var activity: NSObjectProtocol?
     private var lastFindings = 0.0
@@ -83,12 +91,13 @@ final class Engine: ObservableObject {
         guard force || visible else { return }
         error = recorder.error
         rows = recorder.rows()
-        if avgWindow <= 6 * 3600 { refreshAverage() }
+        if window <= 6 * 3600 { refreshAverage() }
         let b = Battery.state()
         refreshRemaining(b, volts: profile?.batteryNominalVolts?[machine.model] ?? b?.volts)
-        chart = ChartBucket.make(rows: rows, window: window, parts: parts.count)
+        history = olderRows(now: now) + rows
+        chart = ChartBucket.make(rows: history, window: window, parts: parts.count)
         let t1 = rows.last?.ts ?? now
-        jumps = Attribution.jumps(rows, since: t1 - window)
+        jumps = Attribution.jumps(history, since: t1 - window)
         if force { refreshRanking() }
     }
 
@@ -115,8 +124,21 @@ final class Engine: ObservableObject {
         } else { remainingWh = nil; remainingPct = nil }
     }
 
+    private func olderRows(now: Double) -> [PowerRow] {
+        let firstRaw = rows.first?.start ?? now
+        guard now - window < firstRaw - 60, let profile else { return [] }
+        if now - olderAt > 300 {
+            olderAt = now
+            let ids = profile.blockIDs
+            let ms = recorder.minutes(from: Int((now - window) / 60), to: Int(firstRaw / 60))
+            older = ms.keys.sorted().compactMap { ms[$0]?.asRow(minute: $0, blockIDs: ids) }
+        }
+        return older.filter { $0.ts <= firstRaw }
+    }
+
     /// 6 小时以内用原始数据（按时长加权），更长用小时汇总
     func refreshAverage() {
+        let avgWindow = window
         if avgWindow <= 6 * 3600 {
             let rs = recorder.rows(since: Clock.wall - avgWindow)
             let bat = rs.filter { $0.src == 0 }, wb = bat.reduce(0) { $0 + $1.dt }, wa = rs.reduce(0) { $0 + $1.dt }
@@ -156,7 +178,7 @@ final class Engine: ObservableObject {
     }
 
     func compare(base: ClosedRange<Double>, after: ClosedRange<Double>) {
-        comparison = recorder.compare(base: base, after: after)
+        comparison = Attribution.compare(base: base, after: after, rows: history, parts: parts)
     }
 
     func compare(_ j: Jump) { compare(base: (j.t - 240)...j.t, after: j.t...(j.t + 240)) }

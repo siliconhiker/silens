@@ -2,81 +2,24 @@ import Combine
 import SiLensCore
 import SwiftUI
 
-/// 窗口：打开只有一屏结论；分解树、曲线、排行、电源轨读数都在“详情”里
-struct ContentView: View {
-    @EnvironmentObject var engine: Engine
-    @State private var tab = 0
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                header
-                if let err = engine.error { Text(err.text).foregroundStyle(Theme.bad) }
-                SummaryView()
-                Divider()
-                Picker("", selection: $tab) {
-                    Text(T("排行", "Ranking")).tag(0)
-                    if !engine.basicMode { Text(T("分解", "Breakdown")).tag(1) }
-                    Text(T("电源轨读数", "Rail readings")).tag(2)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                switch tab {
-                case 1: BreakdownDetail()
-                case 2: RailsView(all: engine.basicMode)
-                default: RankingView()
-                }
-                footer
-            }
-            .padding(16)
-        }
-        .onAppear { engine.markFindingsSeen() }
-    }
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("SiLens").font(.title2).fontWeight(.semibold)
-            Text("\(engine.machine.brand) · \(engine.machine.model)").foregroundStyle(.secondary)
-            if engine.basicMode {
-                Text(T("基础模式", "Basic mode")).font(.caption).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(Theme.warn.opacity(0.2)))
-                    .help(T("这颗芯片（平台名 \(engine.machine.platform)）还没有芯片配置：能看整机功耗、按内核估算的排行和睡眠耗电，没有分解和依赖电源轨的判断。适配步骤见仓库的 docs/adapting-a-chip.md",
-                             "This chip (platform \(engine.machine.platform)) has no chip profile yet: you get whole-machine power, a ranking from the kernel's estimates and sleep drain, but no breakdown or rail-based checks. See docs/adapting-a-chip.md in the repo to add one"))
-            } else if let p = engine.profile, !p.verifiedModels.contains(engine.machine.model) {
-                Text(T("这份芯片配置没有在这个机型上核对过", "This chip profile hasn't been checked on this model")).font(.caption).foregroundStyle(Theme.warn)
-            }
-            Spacer()
-        }
-    }
-
-    private var footer: some View {
-        HStack {
-            Text(T("数据只存在这台机器上（~/Library/Application Support/SiLens），不联网。", "Data stays on this Mac (~/Library/Application Support/SiLens) and never goes online."))
-                .font(.caption).foregroundStyle(.secondary)
-            Spacer()
-            Picker(T("语言", "Language"), selection: $engine.language) {
-                Text(T("跟随系统", "System")).tag(Language.system)
-                Text("中文").tag(Language.zh)
-                Text("English").tag(Language.en)
-            }
-            .fixedSize().controlSize(.small)
-            Button(T("清除全部历史", "Clear All History")) { engine.clearHistory() }.controlSize(.small)
-        }
-    }
-}
-
 /// 第一屏：用电池时的平均功耗和续航，加上最多三条值得处理的耗电
 struct SummaryView: View {
     @EnvironmentObject var engine: Engine
-    /// (秒, 选择器上的字, 句子里“过去……”的说法)
-    static var spans: [(Double, String, String)] {
-        [(900, T(" 15 分钟", "15 min"), T(" 15 分钟", "15 minutes")), (3600, T(" 1 小时", "1 hour"), T(" 1 小时", "hour")),
-         (21_600, T(" 6 小时", "6 hours"), T(" 6 小时", "6 hours")), (86_400, T("一天", "1 day"), T("一天", "day")),
-         (259_200, T(" 3 天", "3 days"), T(" 3 天", "3 days")), (604_800, T(" 7 天", "7 days"), T(" 7 天", "7 days"))]
+    /// 句子里“过去……”的说法
+    static func phrase(_ s: Double) -> String {
+        switch s {
+        case 900: T(" 15 分钟", "15 minutes")
+        case 3600: T(" 1 小时", "hour")
+        case 21_600: T(" 6 小时", "6 hours")
+        case 86_400: T(" 24 小时", "24 hours")
+        default: T(" 7 天", "7 days")
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
-                let span = Self.spans.first { $0.0 == engine.avgWindow }?.2 ?? ""
+                let span = Self.phrase(engine.window)
                 if let a = engine.average, let w = a.battery {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(format: "%.1f W", w)).font(.system(size: 28, weight: .semibold)).monospacedDigit()
@@ -105,10 +48,6 @@ struct SummaryView: View {
                 } else {
                     Text(T("过去\(span)还没有数据。", "No data for the past \(span) yet.")).foregroundStyle(.secondary)
                 }
-                Picker("", selection: $engine.avgWindow) {
-                    ForEach(Self.spans, id: \.0) { Text($0.1).tag($0.0) }
-                }
-                .labelsHidden().fixedSize()
                 Spacer()
                 if let now = engine.recent.last {
                     VStack(alignment: .trailing, spacing: 2) {
@@ -231,61 +170,28 @@ struct RankingView: View {
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { engine.refreshRanking() }
+        DataFooter()
     }
 }
 
-/// 0.1.0 的分解树、曲线、跳变归因
-struct BreakdownDetail: View {
+/// 历史放在哪、怎么清掉（长期两页的底部）
+struct DataFooter: View {
     @EnvironmentObject var engine: Engine
+    @State private var confirm = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Spacer()
-                Picker("", selection: $engine.window) {
-                    Text(T("15 分钟", "15 min")).tag(900.0); Text(T("1 小时", "1 hour")).tag(3600.0); Text(T("6 小时", "6 hours")).tag(21600.0)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
-            if let tree = engine.tree() {
-                TreeView(root: tree)
-                footnote
-            } else {
-                Text(T("正在等第一个读数（约 30 秒）…", "Waiting for the first reading (about 30 s)…")).foregroundStyle(.secondary).frame(height: 80)
-            }
-            ChartView()
-            JumpsBar()
-            if let c = engine.comparison { AttributionView(c: c) }
+        HStack {
+            Text(T("数据只存在这台机器上（~/Library/Application Support/SiLens），不联网。", "Data stays on this Mac (~/Library/Application Support/SiLens) and never goes online."))
+                .font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            Button(T("清除全部历史", "Clear All History")) { confirm = true }.controlSize(.small)
         }
-    }
-
-    /// 屏幕按曲线的估算不画成格子，写在脚注里，免得把估算和实测混在一层
-    private var footnote: some View {
-        let recent = engine.recent, wt = max(1e-9, recent.reduce(0) { $0 + $1.dt })
-        let off = recent.reduce(0) { $0 + $1.off * $1.dt } / wt
-        var s = T("格子的宽度是占整机的比例，取最近 30 秒的平均。实测 = 有传感器直接量；推断 = 读数是实测，归属是按负载对出来的；差值 = 两个实测相减；估算 = 没有读数，按经验值算的。",
-                  "Cell width is the share of the whole machine, averaged over the last 30 s. Measured = read directly from a sensor; Inferred = the reading is measured but its owner was matched by load; Difference = one measurement minus another; Estimate = no reading, worked out from typical values. ")
-        if let last = recent.last {
-            if let b = last.bright, let exp = engine.recorder.screenModel.value(brightness: b) {
-                let srcName = engine.profile?.screen[engine.machine.model] != nil ? T("标定", "the calibration") : T("本机学到的曲线", "the curve learned on this Mac")
-                if (engine.recorder.screenModel.screenOff ?? 0) > 0.05 {
-                    s += String(format: T("现在亮度 %.0f%%，按%@“其他”应为 %.2f W（含不走主轨的常驻底数），实际 %.2f W。", "Brightness is %.0f%%; by %@ \"Other\" should be %.2f W (including the constant floor off the main rail), and it is %.2f W. "), b * 100, srcName, exp, off)
-                } else {
-                    s += String(format: T("现在亮度 %.0f%%，按%@屏幕这一块应为 %.2f W，“其他”实际 %.2f W。", "Brightness is %.0f%%; by %@ the screen should be %.2f W, and \"Other\" is %.2f W. "), b * 100, srcName, exp, off)
-                }
-            } else if let b = last.bright {
-                s += String(format: T("现在亮度 %.0f%%。这个亮度还没有屏幕曲线（标定或者本机用电池时自学），“其他”里屏幕占多少拆不出来。", "Brightness is %.0f%%. There's no screen curve for this brightness yet (calibrated, or learned on battery on this Mac), so the screen's share of \"Other\" can't be split out. "), b * 100)
-            }
-            if last.src == 1 {
-                if engine.profile?.acInputLoss != nil {
-                    s += T("接着电源：输入端的转换损耗按整机功率估算，单独拆成“输入损耗”一格，已经从“其他”里扣掉。", "On AC: the input conversion loss is estimated from total power, shown as its own \"Input loss\" cell and taken out of \"Other\". ")
-                } else {
-                    s += T("接着电源：整机在适配器输入侧测量，含输入端转换损耗（该芯片尚未标定拆分），“其他”会偏大；想看屏幕占多少，用电池时看。", "On AC: the whole machine is measured on the adapter input side and includes the input conversion loss (not yet calibrated for this chip), so \"Other\" reads high. Check on battery to see the screen's share. ")
-                }
-            }
-            if last.src == 2 { s += T("正在充电：这种情况下的输入损耗没测过，没有拆，“其他”会偏大，比屏幕本身多 2 W 左右也正常。想看屏幕占多少，用电池时看。", "Charging: the input loss in this state hasn't been measured or split out, so \"Other\" reads high; 2 W or so above the screen itself is normal. Check on battery to see the screen's share.") }
+        .padding(.top, 8)
+        .confirmationDialog(T("清除全部历史？", "Clear all history?"), isPresented: $confirm) {
+            Button(T("清除", "Clear"), role: .destructive) { engine.clearHistory() }
+        } message: {
+            Text(T("排行、诊断和曲线用的历史都会删掉，不能恢复。", "The history behind the ranking, diagnosis and charts is deleted and can't be restored."))
         }
-        return Text(s).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 

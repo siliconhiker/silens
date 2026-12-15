@@ -55,7 +55,7 @@ extension Engine {
         let usbLoss = v { $0.usbLoss ?? 0 }, acLoss = v { $0.acLoss ?? 0 }
         if usbLoss > 0.01 { outside.append(leaf("usb_loss", T("升压损耗", "Boost loss"), usbLoss, sub: T("给外设升压，按固定值估算", "Boosting voltage for devices, fixed estimate"))) }
         if acLoss > 0.01 { outside.append(leaf("ac_loss", T("输入损耗", "Input loss"), acLoss, sub: T("接电源时输入端的转换，按整机功率估算", "Input conversion on AC, estimated from total power"))) }
-        outside.append(leaf("off", T("其他", "Other"), v(\.off), sub: src == 2 ? T("主要是屏幕；正在充电时还含没拆出来的输入损耗", "Mostly the screen; while charging it also holds the input loss that isn't split out") : offSub))
+        outside.append(leaf("off", T("其他", "Other"), v(\.off), sub: src == 2 && acLoss <= 0.01 ? T("主要是屏幕；正在充电时还含没拆出来的输入损耗", "Mostly the screen; while charging it also holds the input loss that isn't split out") : offSub))
         top.append(TreeNode(id: "outside", name: T("主轨之外", "Off main rail"), watts: outside.reduce(0) { $0 + $1.watts }, source: "diff",
                             sub: outsideSub, help: T("整机 − 主电源轨", "Total − main power rail"), kids: outside))
         return TreeNode(id: "total", name: T("整机", "Whole machine"), watts: v(\.total), source: "measured", sub: srcLabel(src),

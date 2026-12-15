@@ -156,3 +156,16 @@ extension Store.Minute {
                              screenOn: on / awake > 0.5)
     }
 }
+
+extension Store.Minute {
+    /// 一分钟当作一行（6 小时以前的曲线、跳变、对比用）：各块取这一分钟的平均，没有逐 App 记录。醒着不到 1 秒的分钟不出行
+    public func asRow(minute m: Int, blockIDs: [String]) -> PowerRow? {
+        guard awake >= 1, let total = mean("total") else { return nil }
+        let src = Int(self.src.max { $0.value < $1.value }?.key ?? "0") ?? 0
+        let b = Breakdown(total: total, main: mean("main") ?? 0, off: mean("off") ?? 0, usb: mean("usb") ?? 0, ac: src != 0,
+                          blocks: blockIDs.map { mean($0) ?? 0 }, railsOther: mean("rails_other") ?? 0, rest: mean("rest") ?? 0)
+        var r = PowerRow(ts: Double(m + 1) * 60, dt: min(60, awake), b: b, src: src, bright: mean("bright"))
+        r.usbLoss = mean("usb_loss"); r.acLoss = mean("ac_loss"); r.acIn = mean("ac_in")
+        return r
+    }
+}

@@ -11,9 +11,10 @@ struct SiLensApp: App {
         Window("SiLens", id: "main") {
             RootView(delegate: delegate)
                 .environmentObject(engine)
-                .frame(minWidth: 880, minHeight: 640)
+                .frame(minWidth: 760, minHeight: 540)
                 .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in engine.refresh(force: true) }
         }
+        .defaultSize(width: 960, height: 680)
         // 关掉窗口后 App 留在菜单栏里继续记
         MenuBarExtra {
             MenuContent().environmentObject(engine)
@@ -30,7 +31,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            ContentView()
+            MainView()
         }
         // 切语言时 Engine 先改进程级的当前语言再发布变化；id 让整棵视图重建（各视图的文字都是在 body 里现取的）
         .id(engine.language)
