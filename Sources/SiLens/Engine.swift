@@ -322,7 +322,7 @@ final class Engine: ObservableObject {
 
     func clearHistory() {
         recorder.clearHistory()
-        older = []; olderMinutes = [:]; olderAt = -1e9; appEnergy = [:]; sparks = [:]; appEMA = [:]
+        older = []; olderMinutes = [:]; olderAt = -1e9; appEnergy = [:]; sparks = [:]; appEMA = [:]; comparison = nil
         refresh(force: true)
     }
 

@@ -678,7 +678,7 @@ public final class Sampler: @unchecked Sendable {
             delta = Store.Delta()
             logSamples = []; logSamplesAt = -1e9
             floors = nil; floorsAt = -1e9
-            lock.withLock { rows = []; points = []; curve = ScreenCurve() }
+            lock.withLock { rows = []; points = []; curve = ScreenCurve(); thermalEvents = [] }
             store?.clearAll()
         }
     }
