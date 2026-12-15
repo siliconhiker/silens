@@ -74,6 +74,24 @@ struct RootView: View {
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                // 表格（NSTableView）的行 cacheDisplay 画不出来：SILENS_SNAPSHOT=window 时只打印窗口号，
+                // 留 20 秒给外面用 screencapture -l 拍
+                if path == "window", let w = NSApp.windows.first(where: { $0.canBecomeMain }) {
+                    func dump(_ v: NSView, _ d: Int) { guard d < 7 else { return }; print(String(repeating: " ", count: d), type(of: v), v.frame); v.subviews.forEach { dump($0, d + 1) } }
+                    if env["SILENS_SNAPSHOT_DUMP"] != nil, let c = w.contentView { print("window", w.frame); dump(c, 0) }
+                    if env["SILENS_SNAPSHOT_APPS"] != nil {
+                        for a in engine.apps where a.klass != .otherUser {
+                            let t = a.table
+                            print(String(format: "APP\t%@\t%.1f\t%.2f\t%.0f\t%.3f\t%@\t%@\t%.1f\t%@\t%d",
+                                         a.name, t?.cpuPct ?? -1, t?.ipc ?? -1, (t?.memBytes ?? 0) / 1_048_576, a.share?.totalW ?? -1,
+                                         t?.schedWait.map { String(format: "%.2f", $0) } ?? "-", t?.verdict.label.zh ?? "-", a.idleWakeupsPerSec,
+                                         a.key.id, a.procs?.count ?? 0))
+                        }
+                    }
+                    print("WID \(w.windowNumber)"); fflush(stdout)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { exit(0) }
+                    return
+                }
                 guard let view = NSApp.windows.first(where: { $0.canBecomeMain })?.contentView,
                       let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(2) }
                 view.cacheDisplay(in: view.bounds, to: rep)

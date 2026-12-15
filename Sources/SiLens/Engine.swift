@@ -43,6 +43,15 @@ final class Engine: ObservableObject {
     @Published var segmentWh: (base: Double, load: Double, ext: Double) = (0, 0, 0)
     /// 上面两样只在有新数据或时间窗变了时重算（它们要把整个时间窗过一遍）
     private var thermalKey = "", segmentKey = ""
+    // 各 App：排序（存在本机）、平滑后排出的前 25 行、时间窗里的累计能耗（Wh，按键）、最近 60 个周期的 CPU 走势
+    @Published var appSort: AppSort = AppSort(rawValue: UserDefaults.standard.string(forKey: "appSort") ?? "") ?? .cpu {
+        didSet { UserDefaults.standard.set(appSort.rawValue, forKey: "appSort"); appEMA = [:]; rankApps() }
+    }
+    @Published var appRows: [LiveApp] = []
+    @Published var appEnergy: [String: Double] = [:]
+    private(set) var sparks: [AppKey: [Double]] = [:]
+    private var appEMA: [AppKey: Double] = [:]
+    private var lastAppTs = 0.0
     /// 侧栏选中的页，下次打开还停在这一页
     @Published var page: Page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .overview {
         didSet { UserDefaults.standard.set(page.rawValue, forKey: "page"); refresh(force: true) }
@@ -116,6 +125,7 @@ final class Engine: ObservableObject {
         system = recorder.system
         split = recorder.split
         apps = recorder.apps
+        if let ts = split?.ts, ts != lastAppTs { lastAppTs = ts; updateApps(now: now) }
         points = recorder.points(since: now - 900)
         battery = b
         thermalSince = recorder.thermalChanges.last?.ts
@@ -176,6 +186,52 @@ final class Engine: ObservableObject {
             let a = store.averagePower(hours: Int(avgWindow / 3600), now: Clock.wall)
             average = Average(battery: a.batteryS >= 300 ? a.battery : nil, batteryS: a.batteryS, all: a.all)
         }
+    }
+
+    /// 新的一个分摊周期：记走势、算累计能耗、重新排序
+    private func updateApps(now: Double) {
+        let shown = apps.filter { $0.klass != .otherUser }
+        let alive = Set(shown.map(\.key))
+        for a in shown {
+            var h = sparks[a.key] ?? Array(repeating: 0, count: 60)
+            h.append(a.table?.cpuPct ?? a.cpuPct); h.removeFirst(max(0, h.count - 60))
+            sparks[a.key] = h
+        }
+        sparks = sparks.filter { alive.contains($0.key) }
+        appEMA = appEMA.filter { alive.contains($0.key) }
+        // 累计能耗：6 小时以内按原始行里各 App 分到的功率 × 时长加；更长的用小时表
+        if window <= 6 * 3600 {
+            var e: [String: Double] = [:]
+            for r in rows where r.ts > now - window { for a in r.apps { e[a.key, default: 0] += a.totalW * r.dt / 3600 } }
+            appEnergy = e
+        } else if let store {
+            appEnergy = Dictionary(store.ranking(hours: Int(window / 3600), now: now, mode: basicMode ? 3 : 2).map { ($0.app, $0.wh) }, uniquingKeysWith: +)
+        }
+        for a in shown {
+            let v = sortValue(a)
+            appEMA[a.key] = appEMA[a.key].map { 0.75 * $0 + 0.25 * v } ?? v
+        }
+        rankApps()
+    }
+
+    func sortValue(_ a: LiveApp) -> Double {
+        let t = a.table
+        switch appSort {
+        case .cpu: return t?.cpuPct ?? a.cpuPct
+        case .gpu: return a.gpuPct
+        case .power: return a.share?.totalW ?? 0
+        case .energy: return appEnergy[a.key.id] ?? 0
+        case .mem: return t?.memBytes ?? a.memBytes
+        case .wait: return (t?.cpuPct ?? 0) >= 1 ? t?.schedWait ?? 0 : 0
+        case .wake: return a.idleWakeupsPerSec
+        case .pcpu: return t?.pCpuPct ?? 0
+        }
+    }
+
+    /// 按平滑后的排序值取前 25 行（换排序时平滑值清零，第一份直接用当前值）
+    private func rankApps() {
+        let shown = apps.filter { $0.klass != .otherUser }
+        appRows = Array(shown.sorted { (appEMA[$0.key] ?? sortValue($0)) > (appEMA[$1.key] ?? sortValue($1)) }.prefix(25))
     }
 
     /// 时间窗里每行按当前底数拆一次，乘 dt 加起来，Wh
@@ -319,3 +375,21 @@ private let hmFormatter: DateFormatter = {
 }()
 
 func hm(_ t: Double) -> String { hmFormatter.string(from: Date(timeIntervalSince1970: t)) }
+
+/// App 表的排序指标（和看板一样）
+enum AppSort: String, CaseIterable, Identifiable {
+    case cpu, gpu, power, energy, mem, wait, wake, pcpu
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .cpu: "CPU"
+        case .gpu: "GPU"
+        case .power: T("功耗", "Power")
+        case .energy: T("累计能耗", "Energy")
+        case .mem: T("内存", "Memory")
+        case .wait: T("排队", "Waiting")
+        case .wake: T("空闲唤醒", "Idle wake-ups")
+        case .pcpu: T("P 核占用", "P-core use")
+        }
+    }
+}

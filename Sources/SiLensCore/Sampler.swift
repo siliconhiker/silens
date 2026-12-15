@@ -23,6 +23,12 @@ public struct LiveApp: Sendable {
     public var instructions: Double, cycles: Double, pInstructions: Double, pCycles: Double
     public var idleWakeupsPerSec: Double, wakeupsPerSec: Double
     public var diskReadBps: Double, diskWriteBps: Double
+    /// 组里读得到 rusage 的进程合起来的那些量（系统账户的组没有）
+    public var procs: AppTable.Procs? = nil
+    /// 组里有读不到 rusage 的进程
+    public var hasUnreadable = false
+    /// 表上显示的 CPU、IPC、内存、排队、唤醒和判定
+    public var table: AppTable.Row? = nil
 }
 
 /// 一个分摊周期的分摊结果和输入（界面的“功率拆解”说明和对数脚本用）
@@ -477,6 +483,7 @@ public final class Sampler: @unchecked Sendable {
         var accs: [AppKey: Acc] = [:]
         var groups: [AppPower.Group] = []
         var listedKeys: [AppKey: Bool] = [:]
+        var cidKey: [UInt64: AppKey] = [:]
         for (cid, d) in deltas ?? [:] {
             let pids = cs.members[cid] ?? []
             let info = keyer.info(cid: cid, pids: pids)
@@ -487,6 +494,7 @@ public final class Sampler: @unchecked Sendable {
                                          pTime: d.cpuPTime, eTime: max(0, d.cpuTime - d.cpuPTime), gpuTime: d.gpuTime))
             guard listed || info.klass == .otherUser else { continue }
             listedKeys[info.key] = listed
+            cidKey[cid] = info.key
             var a = accs[info.key] ?? Acc(info: info)
             a.cids.append(cid)
             a.u = a.u.plus(d)
@@ -531,6 +539,22 @@ public final class Sampler: @unchecked Sendable {
                                 idleWakeupsPerSec: u.idleWakeups / dt, wakeupsPerSec: u.interruptWakeups / dt,
                                 diskReadBps: u.bytesRead / dt, diskWriteBps: u.bytesWritten / dt))
         }
+        // App 表：按应用组把进程的 rusage 加起来，再判定（和看板 collector.py + classify.py 同口径）
+        var pidCid: [Int32: UInt64] = [:]
+        for (cid, pids) in cs.members { for p in pids { pidCid[p] = cid } }
+        var procsByKey: [AppKey: [ProcDelta]] = [:]
+        for p in procDeltas ?? [] { if let cid = pidCid[p.pid], let k = cidKey[cid] { procsByKey[k, default: []].append(p) } }
+        let readable = procs.readablePids, pressure = SystemStats.memoryPressure(), clampE = clamp?.eGHz
+        for i in live.indices {
+            let a = live[i]
+            let ps = AppTable.aggregate(procsByKey[a.key] ?? [], dt: dt)
+            let unreadable = a.cids.contains { cid in (cs.members[cid] ?? []).contains { !readable.contains($0) } }
+            live[i].procs = ps
+            live[i].hasUnreadable = unreadable
+            live[i].table = AppTable.row(procs: ps, hasUnreadable: unreadable, coalCPUPct: a.cpuPct, coalMem: a.memBytes,
+                                         coal: (a.instructions, a.cycles, a.pInstructions, a.pCycles), coalWakeupsPerSec: a.wakeupsPerSec,
+                                         memPressure: pressure, clampEGHz: clampE)
+        }
         live.sort { $0.cpuPct > $1.cpuPct }
 
         // 临时行（读不到名字）不落盘，它们分到的也记“未列出”，这样落盘的数仍然守恒
@@ -563,7 +587,7 @@ public final class Sampler: @unchecked Sendable {
         row.floorSrc = floors?.overall.rawValue
 
         let shares = Dictionary(uniqueKeysWithValues: live.filter { !$0.unnamed && $0.share != nil }.map { ($0.key, $0) })
-        accumulate(row: row, live: shares, procs: procDeltas ?? [], mode: mode)
+        accumulate(row: row, live: shares, procs: (procDeltas ?? []).filter(\.active), mode: mode)
         if !forensic, row.src == 0, !row.externalOn, row.usb < 0.05, profile != nil {
             lock.withLock {
                 if row.builtinOn { curve.add(brightness: row.bright ?? 0, otherWatts: row.off, seconds: dt, hour: Int(wall / 3600)) }

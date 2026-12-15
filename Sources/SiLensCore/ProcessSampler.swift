@@ -15,17 +15,38 @@ public struct ProcDelta: Sendable {
     public var eJoules: Double
     /// 空闲唤醒次数（ri_pkg_idle_wkups，活动监视器里的“空闲唤醒”）
     public var idleWakeups: Double
+    // App 表和判定用（和看板 collector.py 的 _KEYS 一一对应）：
+    public var instructions = 0.0, cycles = 0.0, pInstructions = 0.0, pCycles = 0.0
+    /// 可运行的时间（含在核上跑的），缺页等待的时间，秒
+    public var runnableSeconds = 0.0, pageWaitSeconds = 0.0
+    public var pageins = 0.0
+    /// 全部唤醒（ri_interrupt_wkups）；idleWakeups 是其中把芯片从空闲叫醒的那部分
+    public var interruptWakeups = 0.0
+    public var diskRead = 0.0, diskWrite = 0.0
+    /// 当前的物理内存占用（不是增量），字节
+    public var footprint = 0.0
+
+    public var cpuSeconds: Double { pSeconds + eSeconds }
+    /// 这一段里有没有动静（没有的只用来算内存）
+    public var active: Bool { cpuSeconds > 0 || pJoules + eJoules > 0 || idleWakeups > 0 }
 }
 
 /// 读所有能读的进程的累计 CPU 时间、能量、唤醒，和上一次相减。不需要 root；root 和别的用户的进程读不到，
 /// 那部分由分摊时的“系统和读不到的进程”兜住
 public final class ProcessSampler {
     private struct Key: Hashable { var pid: Int32; var start: UInt64 }
-    private struct Counters { var time, ptime, energy, penergy, wakeups: UInt64 }
+    private struct Counters {
+        var time, ptime, energy, penergy, wakeups: UInt64
+        var ins = UInt64(0), cyc = UInt64(0), pins = UInt64(0), pcyc = UInt64(0), runnable = UInt64(0), pagewait = UInt64(0)
+        var pageins = UInt64(0), intwk = UInt64(0), diskR = UInt64(0), diskW = UInt64(0)
+    }
     private var prev: [Key: Counters] = [:]
     private var prevAbs: UInt64 = 0
     private var primed = false
     public let resolver: IdentityResolver
+
+    /// 上一次 sample 读得到 rusage 的进程（App 表判断“组里有读不到的进程”用）
+    public private(set) var readablePids: Set<Int32> = []
 
     public init(resolver: IdentityResolver) { self.resolver = resolver }
 
@@ -47,7 +68,10 @@ public final class ProcessSampler {
             guard ok == 0 else { continue }
             let k = Key(pid: pid, start: ru.ri_proc_start_abstime)
             let c = Counters(time: ru.ri_user_time &+ ru.ri_system_time, ptime: ru.ri_user_ptime &+ ru.ri_system_ptime,
-                             energy: ru.ri_energy_nj, penergy: ru.ri_penergy_nj, wakeups: ru.ri_pkg_idle_wkups)
+                             energy: ru.ri_energy_nj, penergy: ru.ri_penergy_nj, wakeups: ru.ri_pkg_idle_wkups,
+                             ins: ru.ri_instructions, cyc: ru.ri_cycles, pins: ru.ri_pinstructions, pcyc: ru.ri_pcycles,
+                             runnable: ru.ri_runnable_time, pagewait: ru.ri_page_wait_time_mach,
+                             pageins: ru.ri_pageins, intwk: ru.ri_interrupt_wkups, diskR: ru.ri_diskio_bytesread, diskW: ru.ri_diskio_byteswritten)
             cur[k] = c
             guard primed else { continue }
             let base: Counters
@@ -60,11 +84,19 @@ public final class ProcessSampler {
             let t = Clock.seconds(ticks: d(c.time, base.time)), pt = Clock.seconds(ticks: d(c.ptime, base.ptime))
             let ej = Double(d(c.energy, base.energy)) / 1e9, pj = Double(d(c.penergy, base.penergy)) / 1e9
             let wk = Double(d(c.wakeups, base.wakeups))
-            guard t > 0 || ej > 0 || wk > 0 else { continue }
-            out.append(ProcDelta(pid: pid, identity: resolver.resolve(pid: pid, start: ru.ri_proc_start_abstime),
-                                 pSeconds: min(pt, t), eSeconds: max(0, t - pt), pJoules: pj, eJoules: max(0, ej - pj), idleWakeups: wk))
+            var pd = ProcDelta(pid: pid, identity: resolver.resolve(pid: pid, start: ru.ri_proc_start_abstime),
+                               pSeconds: min(pt, t), eSeconds: max(0, t - pt), pJoules: pj, eJoules: max(0, ej - pj), idleWakeups: wk)
+            pd.instructions = Double(d(c.ins, base.ins)); pd.cycles = Double(d(c.cyc, base.cyc))
+            pd.pInstructions = Double(d(c.pins, base.pins)); pd.pCycles = Double(d(c.pcyc, base.pcyc))
+            // runnable_time、page_wait_time_mach 和 CPU 时间一样是 mach 时间单位（看板 collector.py 同样乘 TICK_NS）
+            pd.runnableSeconds = Clock.seconds(ticks: d(c.runnable, base.runnable)); pd.pageWaitSeconds = Clock.seconds(ticks: d(c.pagewait, base.pagewait))
+            pd.pageins = Double(d(c.pageins, base.pageins)); pd.interruptWakeups = Double(d(c.intwk, base.intwk))
+            pd.diskRead = Double(d(c.diskR, base.diskR)); pd.diskWrite = Double(d(c.diskW, base.diskW))
+            pd.footprint = Double(ru.ri_phys_footprint)
+            out.append(pd)
         }
-        resolver.prune(alive: Set(cur.keys.map(\.pid)))
+        readablePids = Set(cur.keys.map(\.pid))
+        resolver.prune(alive: readablePids)
         defer { prev = cur; prevAbs = nowAbs; primed = true }
         return primed ? out : nil
     }

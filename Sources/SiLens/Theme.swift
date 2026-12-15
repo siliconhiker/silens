@@ -64,6 +64,19 @@ enum Theme {
         }
     }
 
+    /// 判定标签的底色（看板 TONE）
+    static func tone(_ t: Classify.Tone) -> Color {
+        switch t {
+        case .idle: idle
+        case .cpu: compute
+        case .stall: stall
+        case .mem: gpu
+        case .sched: sched
+        case .mixed: mixed
+        case .light: light
+        }
+    }
+
     /// 热压力等级 0 Nominal … 4 Sleeping
     static func thermal(_ level: Int) -> Color {
         switch level {

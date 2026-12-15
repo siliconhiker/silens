@@ -46,13 +46,20 @@ struct MainView: View {
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
             .safeAreaInset(edge: .bottom) { SidebarFooter() }
         } detail: {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let err = engine.error { Text(err.text).foregroundStyle(Theme.bad) }
-                    page
+            Group {
+                // 表格自己会滚动，放进 ScrollView 会被压扁，所以这一页不套
+                if engine.page == .apps {
+                    AppsView()
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if let err = engine.error { Text(err.text).foregroundStyle(Theme.bad) }
+                            page
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .navigationTitle(engine.page.title)
             .toolbar {
@@ -81,7 +88,7 @@ struct MainView: View {
         switch engine.page {
         case .overview: OverviewView()
         case .power: engine.basicMode ? AnyView(BasicModeNote()) : AnyView(PowerThermalView())
-        case .apps: Pending(step: 10)
+        case .apps: EmptyView()
         case .diagnose: SummaryView()
         case .ranking: RankingView()
         case .rails: RailsView(all: engine.basicMode)
