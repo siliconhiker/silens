@@ -14,7 +14,8 @@ public struct AppKey: Hashable, Codable, Sendable, Comparable {
 
     /// 系统进程：只解释、不建议退出，不进“值得处理”的列表
     public var isSystem: Bool {
-        id == "com.apple.WindowServer" || id == "bin:WindowServer" || id == "bin:kernel_task" || id.hasPrefix("bin:com.apple.")
+        // 0.3 起系统账户的组键是 sys:<名字>（GroupKeyer 按 UID 判出来的，最可靠）；下面的名单只是读不到 UID 时的退路
+        id.hasPrefix("sys:") || id.hasPrefix("cid:") || id == "com.apple.WindowServer" || id == "bin:WindowServer" || id == "bin:kernel_task" || id.hasPrefix("bin:com.apple.")
             || (id.hasPrefix("bin:") && ["mds", "mds_stores", "mdworker_shared", "backupd", "cloudd", "bird", "nsurlsessiond", "launchd", "syspolicyd", "coreaudiod", "powerd", "logd"].contains(String(id.dropFirst(4))))
     }
     public static let windowServer = AppKey("com.apple.WindowServer")
