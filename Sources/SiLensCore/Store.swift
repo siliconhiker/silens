@@ -330,6 +330,8 @@ public final class Store: @unchecked Sendable {
             for t in ["hour_blocks", "hours", "app_hours", "app_exe_hours", "apps", "sleeps", "meta", "ignores", "minutes", "thermal_events"] { exec("DELETE FROM \(t)") }
             exec("VACUUM")
         }
+        // 还没写盘的原始行和点也扔掉，不然下一次 flushRaw 会把清除前的数据写回来
+        lock.withLock { rawBuffer = []; pointBuffer = [] }
         let raw = dir.appendingPathComponent("raw")
         for f in (try? FileManager.default.contentsOfDirectory(at: raw, includingPropertiesForKeys: nil)) ?? [] { try? FileManager.default.removeItem(at: f) }
     }

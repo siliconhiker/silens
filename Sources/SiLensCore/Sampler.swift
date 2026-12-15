@@ -130,7 +130,7 @@ public final class Sampler: @unchecked Sendable {
     private var floors: Floors.Result?
     private var floorsAt = -1e9
     private var curve = ScreenCurve()
-    private var delta = Store.Delta()
+    var delta = Store.Delta()      // 只在采样队列上读写；不是 private 只为了单测能塞数
     private var lastFlush = Clock.uptime
     private var lastHour = Int(Clock.wall / 3600)
 
@@ -644,6 +644,28 @@ public final class Sampler: @unchecked Sendable {
             if var x = out[m] { x.merge(v); out[m] = x } else { out[m] = v }
         }
         return out
+    }
+
+    /// 查 24 小时、7 天这类要读库的时间窗之前调用：把内存里还没提交的增量（平时最多攒 2 分钟）先提交，
+    /// 查出来的就包含最近这一段，也不会重复计（提交后增量清空）。方案 §7.4。最多 10 秒一次
+    public func commitPending() {
+        queue.sync {
+            guard let store, !delta.isEmpty, Clock.uptime - lastCommit >= 10 else { return }
+            lastCommit = Clock.uptime
+            if store.commit(delta) { delta = Store.Delta() }
+        }
+    }
+    private var lastCommit = -1e9
+
+    /// 清除全部历史：库、原始分片，连同内存里的增量、原始行、点、底数样本、屏幕曲线一起清，免得下次写盘又写回去
+    public func clearHistory() {
+        queue.sync {
+            delta = Store.Delta()
+            logSamples = []; logSamplesAt = -1e9
+            floors = nil; floorsAt = -1e9
+            lock.withLock { rows = []; points = []; curve = ScreenCurve() }
+            store?.clearAll()
+        }
     }
 
     public func thermalEvents(since t: Double) -> [Store.ThermalEvent] {

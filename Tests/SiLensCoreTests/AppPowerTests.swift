@@ -239,6 +239,32 @@ final class StoreMigrationTests: XCTestCase {
         XCTAssertEqual(s2.query("SELECT count(*) FROM app_hours").first?.first as? Int64, 1)
     }
 
+    /// 24 小时、7 天的查询要包含还没写盘的增量，提交后不重复计；清除历史连内存一起清（方案 §7.4、§12.2）
+    func testPendingDeltaAndClear() throws {
+        let s = try Store(dir: tmp())
+        let smp = Sampler(profile: nil, store: s)
+        let hour = Int(Clock.wall / 3600)
+        var d = Store.Delta()
+        var av = Store.Delta.AppVals(); av.cpu = 0.5
+        for i in 0..<70 { d.apps[.init(hour: hour, src: 0, app: "a\(i)", state: 0, mode: 3)] = av }
+        smp.delta = d
+        XCTAssertTrue(s.ranking(hours: 24, now: Clock.wall, mode: 3).isEmpty)          // 库是空的，数只在内存里
+        smp.commitPending()
+        XCTAssertEqual(s.ranking(hours: 24, now: Clock.wall, mode: 3, limit: nil).count, 70)
+        XCTAssertEqual(s.ranking(hours: 24, now: Clock.wall, mode: 3).count, 60)
+        smp.delta = d; smp.commitPending()                                            // 10 秒内不再提交
+        smp.delta = Store.Delta(); smp.commitPending()
+        XCTAssertEqual(s.ranking(hours: 24, now: Clock.wall, mode: 3, limit: nil).first?.wh, 0.5)   // 没有重复计
+        // 清除：库、内存增量、还没写盘的原始行都清掉，之后写盘不会写回来
+        smp.delta = d
+        s.appendRaw(PowerRow(ts: Clock.wall, dt: 30, b: Breakdown(total: 1, main: 1, off: 0, usb: 0, ac: false, blocks: [], railsOther: 0, rest: 0), src: 0, bright: nil))
+        smp.clearHistory()
+        XCTAssertTrue(smp.delta.isEmpty)
+        s.flushRaw()
+        XCTAssertTrue(s.loadRaw(since: 0).isEmpty)
+        XCTAssertTrue(s.ranking(hours: 24, now: Clock.wall, mode: 3).isEmpty)
+    }
+
     func testFreshDatabase() throws {
         let s = try Store(dir: tmp())
         XCTAssertEqual(s.query("PRAGMA user_version").first?.first as? Int64, 1)

@@ -248,7 +248,7 @@ extension Store {
         public var bgShare: Double
     }
 
-    public func ranking(hours: Int, now: Double, mode: Int) -> [RankRow] {
+    public func ranking(hours: Int, now: Double, mode: Int, limit: Int? = 60) -> [RankRow] {
         let h = Int(now / 3600) - hours
         func d(_ v: Any?) -> Double { (v as? Double) ?? (v as? Int64).map(Double.init) ?? 0 }
         let names = Dictionary(query("SELECT app, name FROM apps").compactMap { r -> (String, String)? in
@@ -257,7 +257,7 @@ extension Store {
         }, uniquingKeysWith: { a, _ in a })
         return query("""
             SELECT app, sum(cpu_wh + gpu_wh), sum(cpu_wh), sum(gpu_wh), sum(active_s), sum(CASE WHEN state >= 2 THEN cpu_wh + gpu_wh ELSE 0 END)
-            FROM app_hours WHERE mode = \(mode) AND hour > \(h) GROUP BY app ORDER BY 2 DESC LIMIT 60
+            FROM app_hours WHERE mode = \(mode) AND hour > \(h) GROUP BY app ORDER BY 2 DESC\(limit.map { " LIMIT \($0)" } ?? "")
             """).compactMap { r in
             guard let app = r[0] as? String else { return nil }
             let wh = d(r[1])

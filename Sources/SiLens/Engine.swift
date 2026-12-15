@@ -144,6 +144,7 @@ final class Engine: ObservableObject {
     func refreshFindings() {
         lastFindings = Clock.wall
         guard let store else { return }
+        recorder.commitPending()
         let b = Battery.state()
         let volts = profile?.batteryNominalVolts?[machine.model] ?? b?.volts
         let full = b?.rawMax.flatMap { m in volts.map { m * $0 / 1000 } }
@@ -186,6 +187,7 @@ final class Engine: ObservableObject {
             average = Average(battery: wb >= 300 ? bat.reduce(0) { $0 + $1.total * $1.dt } / wb : nil, batteryS: wb,
                               all: wa > 0 ? rs.reduce(0) { $0 + $1.total * $1.dt } / wa : nil)
         } else if let store {
+            recorder.commitPending()
             let a = store.averagePower(hours: Int(avgWindow / 3600), now: Clock.wall)
             average = Average(battery: a.batteryS >= 300 ? a.battery : nil, batteryS: a.batteryS, all: a.all)
         }
@@ -217,7 +219,9 @@ final class Engine: ObservableObject {
             for r in rows where r.ts > now - window { for a in r.apps { e[a.key, default: 0] += a.totalW * r.dt / 3600 } }
             appEnergy = e
         } else if let store {
-            appEnergy = Dictionary(store.ranking(hours: Int(window / 3600), now: now, mode: basicMode ? 3 : 2).map { ($0.app, $0.wh) }, uniquingKeysWith: +)
+            // 先把还没写盘的增量提交，24 小时、7 天也包含最近这一两分钟；不限前 60 名，表里每一行都有数
+            recorder.commitPending()
+            appEnergy = Dictionary(store.ranking(hours: Int(window / 3600), now: now, mode: basicMode ? 3 : 2, limit: nil).map { ($0.app, $0.wh) }, uniquingKeysWith: +)
         }
     }
 
@@ -303,6 +307,7 @@ final class Engine: ObservableObject {
 
     func refreshRanking() {
         guard let store else { return }
+        recorder.commitPending()
         ranking = store.ranking(hours: rankHours, now: Clock.wall, mode: basicMode ? 3 : 2)
         rankBlocks = store.blockEnergy(hours: rankHours, now: Clock.wall)
     }
@@ -313,7 +318,8 @@ final class Engine: ObservableObject {
     }
 
     func clearHistory() {
-        store?.clearAll()
+        recorder.clearHistory()
+        older = []; olderMinutes = [:]; olderAt = -1e9; appEnergy = [:]; sparks = [:]; appEMA = [:]
         refresh(force: true)
     }
 
