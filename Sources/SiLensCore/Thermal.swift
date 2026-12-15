@@ -4,6 +4,22 @@ import IOKit
 /// 散热与降频要用的几样纯计算和读取：簇的平均频率、调频档位表、温度分组。
 /// 口径照 mac-perf-dashboard 的 thermal.py。
 public enum Thermal {
+    /// 热压力通知的处理（方案 §1 必须改 5），抽成纯函数好测
+    public enum Watch {
+        /// 启动时：库里最后一条的 to 和现在读到的不同，补记一条（时间记成现在）；相同就沿用它的时刻当“从什么时候起”。
+        /// 库里一条都没有时不知道何时进入当前等级，since 为 nil（界面不写“已持续多久”）
+        public static func onLaunch(last: Store.ThermalEvent?, current: Int, now: Double) -> (record: Store.ThermalEvent?, since: Double?) {
+            guard let last else { return (nil, nil) }
+            if last.to == current { return (nil, last.ts) }
+            return (Store.ThermalEvent(ts: now, from: last.to, to: current), now)
+        }
+        /// 收到通知：等级变了才记；当前点开始已满 1 秒就先按旧等级结束这个点，不满 1 秒的并进下一个点
+        public static func onChange(old: Int?, new: Int, sincePointStart: Double) -> (record: Bool, endPoint: Bool) {
+            guard new != old else { return (false, false) }
+            return (old != nil, sincePointStart >= 1)
+        }
+    }
+
     /// 热压力等级（libkern/OSThermalNotification.h 的 macOS 取值）
     public static let levels = ["Nominal", "Moderate", "Heavy", "Trapping", "Sleeping"]
 

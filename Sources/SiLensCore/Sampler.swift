@@ -289,13 +289,20 @@ public final class Sampler: @unchecked Sendable {
             var v: UInt64 = 0
             guard notify_get_state(tok, &v) == UInt32(NOTIFY_STATUS_OK) else { return }
             let new = Int(v)
-            guard new != self.level else { return }
-            if let old = self.level { self.recordThermal(from: old, to: new) }
-            if Clock.uptime - self.pointStart >= 1 { self.endPoint() }
-            self.level = new
+            let r = Thermal.Watch.onChange(old: self.level, new: new, sincePointStart: Clock.uptime - self.pointStart)
+            if r.record, let old = self.level { self.recordThermal(from: old, to: new) }
+            if r.endPoint { self.endPoint() }
+            if new != self.level { self.level = new }
         }
         var v: UInt64 = 0
-        if notify_get_state(thermalToken, &v) == UInt32(NOTIFY_STATUS_OK) { level = Int(v) }
+        if notify_get_state(thermalToken, &v) == UInt32(NOTIFY_STATUS_OK) {
+            level = Int(v)
+            // 和库里最后一条对上：退出时在 Heavy、重开时已降回 Nominal，要补一条，免得记录里显示“→ Heavy 至今”
+            let last = store?.lastThermalEvent()
+            let r = Thermal.Watch.onLaunch(last: last, current: Int(v), now: Clock.wall)
+            if let e = r.record { recordThermal(from: e.from, to: e.to) }
+            else if let s = r.since, let last { lock.withLock { thermalEvents = [(s, last.from, last.to)] } }
+        }
     }
 
     private var thermalEvents: [(ts: Double, from: Int, to: Int)] = []

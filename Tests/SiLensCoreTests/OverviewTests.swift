@@ -55,6 +55,22 @@ final class ThermalSeriesTests: XCTestCase {
         XCTAssertEqual(ThermalSeries.overlaps(end: 60, dt: 60, t0: 0, w: 15, n: 8).map(\.1), [15, 15, 15, 15])
     }
 
+    func testThermalWatch() {
+        // 退出时 Heavy，重开时 Nominal：补记 2 → 0，从现在起
+        let r = Thermal.Watch.onLaunch(last: .init(ts: 100, from: 1, to: 2), current: 0, now: 500)
+        XCTAssertEqual(r.record, .init(ts: 500, from: 2, to: 0)); XCTAssertEqual(r.since, 500)
+        // 没变：不补记，沿用库里那条的时刻
+        let s = Thermal.Watch.onLaunch(last: .init(ts: 100, from: 1, to: 2), current: 2, now: 500)
+        XCTAssertNil(s.record); XCTAssertEqual(s.since, 100)
+        // 库里没有：不知道何时进入的
+        XCTAssertNil(Thermal.Watch.onLaunch(last: nil, current: 0, now: 500).since)
+        // 通知来时当前点才开始 0.3 秒：记下变化但不切点；3 秒：切点
+        XCTAssertTrue(Thermal.Watch.onChange(old: 0, new: 1, sincePointStart: 0.3) == (true, false))
+        XCTAssertTrue(Thermal.Watch.onChange(old: 0, new: 1, sincePointStart: 3) == (true, true))
+        XCTAssertTrue(Thermal.Watch.onChange(old: 1, new: 1, sincePointStart: 3) == (false, false))
+        XCTAssertTrue(Thermal.Watch.onChange(old: nil, new: 1, sincePointStart: 3) == (false, true))
+    }
+
     func testLevelStatsMergePointsAndMinutes() {
         var m = Store.Minute()
         m.awake = 60

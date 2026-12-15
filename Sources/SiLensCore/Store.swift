@@ -426,6 +426,14 @@ public final class Store: @unchecked Sendable {
         return out
     }
 
+    /// 库里最后一条热压力变化
+    public func lastThermalEvent() -> ThermalEvent? {
+        query("SELECT ts, from_level, to_level FROM thermal_events ORDER BY ts DESC LIMIT 1").compactMap { r -> ThermalEvent? in
+            guard let ts = r[0] as? Double, let a = r[1] as? Int64, let b = r[2] as? Int64 else { return nil }
+            return ThermalEvent(ts: ts, from: Int(a), to: Int(b))
+        }.first
+    }
+
     public func thermalEvents(since t: Double) -> [ThermalEvent] {
         query("SELECT ts, from_level, to_level FROM thermal_events WHERE ts >= \(t) ORDER BY ts").compactMap { r in
             guard let ts = r[0] as? Double, let a = r[1] as? Int64, let b = r[2] as? Int64 else { return nil }
