@@ -39,6 +39,10 @@ final class Engine: ObservableObject {
     @Published var thermalRange: ClosedRange<Double> = 0...1
     @Published var levelStats: [ThermalSeries.LevelStat] = []
     @Published var thermalEvents: [Store.ThermalEvent] = []
+    /// 功率拆解：时间窗里三段各用了多少 Wh
+    @Published var segmentWh: (base: Double, load: Double, ext: Double) = (0, 0, 0)
+    /// 上面两样只在有新数据或时间窗变了时重算（它们要把整个时间窗过一遍）
+    private var thermalKey = "", segmentKey = ""
     /// 侧栏选中的页，下次打开还停在这一页
     @Published var page: Page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .overview {
         didSet { UserDefaults.standard.set(page.rawValue, forKey: "page"); refresh(force: true) }
@@ -115,7 +119,9 @@ final class Engine: ObservableObject {
         points = recorder.points(since: now - 900)
         battery = b
         thermalSince = recorder.thermalChanges.last?.ts
-        if page == .power { refreshThermal(now: now) }
+        let key = "\(points.last?.ts ?? 0)|\(window)|\(history.count)"
+        if page == .power, key != thermalKey { thermalKey = key; refreshThermal(now: now) }
+        if page == .overview, key != segmentKey { segmentKey = key; refreshSegments() }
         chart = ChartBucket.make(rows: history, window: window, parts: parts.count)
         let t1 = rows.last?.ts ?? now
         jumps = Attribution.jumps(history, since: t1 - window)
@@ -170,6 +176,23 @@ final class Engine: ObservableObject {
             let a = store.averagePower(hours: Int(avgWindow / 3600), now: Clock.wall)
             average = Average(battery: a.batteryS >= 300 ? a.battery : nil, batteryS: a.batteryS, all: a.all)
         }
+    }
+
+    /// 时间窗里每行按当前底数拆一次，乘 dt 加起来，Wh
+    func refreshSegments() {
+        guard let p = profile else { segmentWh = (0, 0, 0); return }
+        let floors = split?.floors ?? [:]
+        let t0 = (rows.last?.ts ?? Clock.wall) - window
+        var out = (base: 0.0, load: 0.0, ext: 0.0)
+        for r in history where r.ts > t0 && r.total > 0 {
+            var blocks: [String: Double] = [:]
+            for (i, id) in p.blockIDs.enumerated() where i < r.blocks.count { blocks[id] = r.blocks[i] }
+            let o = PowerSegments.split(.init(total: r.total, blocks: blocks, railsOther: r.railsOther, rest: r.rest,
+                                              off: r.off + (r.usbLoss ?? 0) + (r.acLoss ?? 0), usb: r.usb, acIn: r.acIn, src: r.src),
+                                        floors: floors, profile: p)
+            out.base += o.base * r.dt / 3600; out.load += o.load * r.dt / 3600; out.ext += o.external * r.dt / 3600
+        }
+        segmentWh = out
     }
 
     /// 散热曲线和等级表：6 小时以内用点，更早的用分钟表（和功耗堆叠图同一个时间窗）

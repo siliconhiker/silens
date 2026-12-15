@@ -38,7 +38,10 @@ struct ChartView: View {
             .chartForegroundStyleScale(domain: names, range: engine.parts.map { Palette.color($0.id, in: engine.parts) })
             .chartYAxisLabel("W")
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 6)) { AxisGridLine(); AxisValueLabel(format: .dateTime.hour().minute()) } }
-            .chartLegend(position: .bottom, alignment: .leading)
+            // 和散热曲线同一个时间范围（整个时间窗，没数据的地方留空），两张图上下对得齐
+            .chartXScale(domain: Date(timeIntervalSince1970: engine.thermalRange.lowerBound)...Date(timeIntervalSince1970: engine.thermalRange.upperBound))
+            // Charts 自带的图例一行放不下时不折行，英文时会被截掉；自己画一个能折行的
+            .chartLegend(.hidden)
             .chartOverlay { proxy in
                 GeometryReader { geo in
                     let time: (CGFloat) -> Double? = { x in
@@ -65,6 +68,14 @@ struct ChartView: View {
                 }
             }
             .frame(height: 260)
+            FlowLayout(spacing: 12, lineSpacing: 4) {
+                ForEach(engine.parts, id: \.id) { p in
+                    HStack(spacing: 4) {
+                        Circle().fill(Palette.color(p.id, in: engine.parts)).frame(width: 8, height: 8)
+                        Text(p.name.text).font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                }
+            }
             Text(readout(data)).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
         }
     }

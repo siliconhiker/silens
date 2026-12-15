@@ -324,7 +324,7 @@ struct PowerCard: View {
                value: batteryLeft(b), valueTip: batteryTip(b))
             KV(label: T("热压力等级", "Thermal pressure"),
                tip: T("系统的热压力等级，离开 Nominal 就表示开始因为发热限制性能。详情在“功耗、散热与降频”",
-                      "macOS's thermal pressure level. Anything above Nominal means the Mac has started slowing down because of heat. Details under “Power, Thermal & Throttling”."),
+                      "macOS's thermal pressure level. Anything above Nominal means the Mac has started slowing down because of heat. Details under “Power & Heat”."),
                value: levelText(last?.th.level))
             KV(label: T("机身表面温度", "Case surface temp"),
                tip: T("SMC 的 TVS0/1，按实测行为推断的机身表面估算温度，最近 30 秒平均", "SMC sensors TVS0/1, which by their measured behavior look like an estimate of the case surface temperature. 30-second average."),
@@ -424,12 +424,12 @@ struct SegmentsCard: View {
         let src = engine.split?.floorOverall ?? ""
         let input = currentInput()
         let o = input.map { PowerSegments.split($0, floors: floors, profile: engine.profile) }
-        let wh = windowWh(floors: floors)
+        let wh = engine.segmentWh
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text(T("功率拆解 · 底数 / 随负载 / 外部", "Where the power goes · baseline / load / external")).font(.headline)
                     .help(T("整机功率分成三段，加起来等于整机（最近 30 秒平均），和“功耗、散热与降频”里的分解是同一组数。底数：这个亮度下什么都不干也要的电，逐路优先使用 7 天日志或近期内存里真正空闲时的实测样本；若某一路一直忙、还没有足够空闲样本，则保持用芯片配置里的实测空闲初始值（绝不拿高负载读数充当底数）；随负载：超过底数的部分，关掉 App 能省的电在这里；外部：给插着的设备供电、接电源时的输入损耗。每段下面的 Wh 是工具栏时间窗里醒着时这一段用掉的电。",
-                            "Total power split into three parts that add up to the whole (30-second average); same numbers as the breakdown in “Power, Thermal & Throttling”. Baseline: what the Mac draws at this brightness while doing nothing, measured from truly idle moments in the 7-day log or recent samples; a rail that has always been busy keeps the measured idle value from the chip config (a busy reading is never used as the baseline). Load: everything above the baseline; this is what closing apps can save. External: power for plugged-in devices and the adapter's input loss. The Wh under each part is the energy it used while awake in the selected time range."))
+                            "Total power split into three parts that add up to the whole (30-second average); same numbers as the breakdown in “Power & Heat”. Baseline: what the Mac draws at this brightness while doing nothing, measured from truly idle moments in the 7-day log or recent samples; a rail that has always been busy keeps the measured idle value from the chip config (a busy reading is never used as the baseline). Load: everything above the baseline; this is what closing apps can save. External: power for plugged-in devices and the adapter's input loss. The Wh under each part is the energy it used while awake in the selected time range."))
                 Spacer()
                 if let short = Overview.floorSourceShort(src) {
                     Text(short.text).font(.caption).foregroundStyle(["mixed", "default", "zero"].contains(src) ? Theme.warn : .secondary)
@@ -458,22 +458,6 @@ struct SegmentsCard: View {
         let acIn = pts.compactMap(\.acIn).isEmpty ? nil : m { $0.acIn ?? 0 }
         return .init(total: m(\.total), blocks: blocks, railsOther: m(\.railsOther), rest: m(\.rest), off: m { $0.off + ($0.usbLoss ?? 0) + ($0.acLoss ?? 0) },
                      usb: m(\.usb), acIn: acIn, src: last.src)
-    }
-
-    /// 时间窗里每行拆一次，乘 dt 加起来，Wh
-    private func windowWh(floors: [String: Double]) -> (base: Double, load: Double, ext: Double) {
-        guard let p = engine.profile else { return (0, 0, 0) }
-        let t0 = (engine.rows.last?.ts ?? Clock.wall) - engine.window
-        var out = (base: 0.0, load: 0.0, ext: 0.0)
-        for r in engine.history where r.ts > t0 && r.total > 0 {
-            var blocks: [String: Double] = [:]
-            for (i, id) in p.blockIDs.enumerated() where i < r.blocks.count { blocks[id] = r.blocks[i] }
-            let o = PowerSegments.split(.init(total: r.total, blocks: blocks, railsOther: r.railsOther, rest: r.rest,
-                                              off: r.off + (r.usbLoss ?? 0) + (r.acLoss ?? 0), usb: r.usb, acIn: r.acIn, src: r.src),
-                                        floors: floors, profile: p)
-            out.base += o.base * r.dt / 3600; out.load += o.load * r.dt / 3600; out.ext += o.external * r.dt / 3600
-        }
-        return out
     }
 
     private func floorTip(_ src: String) -> String {

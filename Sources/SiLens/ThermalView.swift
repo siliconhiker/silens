@@ -149,6 +149,7 @@ struct ThermalChart: View {
         let lo = yDomain?.lowerBound ?? 20
         let hi = yDomain?.upperBound ?? max(40, ((pts.map(\.y).max() ?? 40) / 10).rounded(.up) * 10)
         let r = engine.thermalRange, w = (r.upperBound - r.lowerBound) / Double(max(1, bs.count))
+        let runs = levelRuns(bs, from: r.lowerBound, width: w)
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 Text(title).font(.caption.weight(.semibold))
@@ -160,20 +161,17 @@ struct ThermalChart: View {
                 }
             }
             Chart {
-                // 等级：离开 Nominal 的格子铺底色
-                ForEach(bs.indices, id: \.self) { i in
-                    if let b = bs[i], let l = b.level, l > 0 {
-                        RectangleMark(xStart: .value("t", date(b.ts - w / 2)), xEnd: .value("t", date(b.ts + w / 2)), yStart: .value("y", lo), yEnd: .value("y", hi))
-                            .foregroundStyle(Theme.thermal(l).opacity(l > 1 ? 0.2 : 0.13))
+                // 等级：相邻同等级的格子并成一段（一格一个矩形会在接缝处叠出竖条纹）；离开 Nominal 的段铺底色，频率图顶上再画一条色带
+                ForEach(runs.indices, id: \.self) { i in
+                    let run = runs[i]
+                    if run.level > 0 {
+                        RectangleMark(xStart: .value("t", date(run.t0)), xEnd: .value("t", date(run.t1)), yStart: .value("y", lo), yEnd: .value("y", hi))
+                            .foregroundStyle(Theme.thermal(run.level).opacity(run.level > 1 ? 0.2 : 0.13))
                     }
-                }
-                if band {
-                    ForEach(bs.indices, id: \.self) { i in
-                        if let b = bs[i], let l = b.level {
-                            RectangleMark(xStart: .value("t", date(b.ts - w / 2)), xEnd: .value("t", date(b.ts + w / 2)),
-                                          yStart: .value("y", hi - (hi - lo) * 0.06), yEnd: .value("y", hi))
-                                .foregroundStyle(Theme.thermal(l))
-                        }
+                    if band {
+                        RectangleMark(xStart: .value("t", date(run.t0)), xEnd: .value("t", date(run.t1)),
+                                      yStart: .value("y", hi - (hi - lo) * 0.06), yEnd: .value("y", hi))
+                            .foregroundStyle(Theme.thermal(run.level))
                     }
                 }
                 ForEach(pts) { p in
@@ -206,6 +204,20 @@ struct ThermalChart: View {
     }
 
     private func date(_ t: Double) -> Date { Date(timeIntervalSince1970: t) }
+
+    private struct Run { let level: Int; let t0: Double; let t1: Double }
+
+    private func levelRuns(_ bs: [ThermalSeries.Bucket?], from t0: Double, width w: Double) -> [Run] {
+        var out: [Run] = [], i = 0
+        while i < bs.count {
+            let l = bs[i]?.level
+            var j = i + 1
+            while j < bs.count, bs[j]?.level == l { j += 1 }
+            if let l { out.append(Run(level: l, t0: t0 + Double(i) * w, t1: t0 + Double(j) * w)) }
+            i = j
+        }
+        return out
+    }
 
     /// 落在空格子上就取最近的一个（左右各找 6 格）
     private func nearest(_ t: Double) -> ThermalSeries.Bucket? {

@@ -90,3 +90,43 @@ enum Palette {
         return cycle[i % cycle.count]
     }
 }
+
+/// 从左到右排，一行放不下就换行（图例用）
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    var lineSpacing: CGFloat = 4
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews)
+        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0,
+                      height: rows.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(0, rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(width: bounds.width, subviews) {
+            var x = bounds.minX
+            for i in row.items {
+                let s = subviews[i].sizeThatFits(.unspecified)
+                subviews[i].place(at: CGPoint(x: x, y: y + (row.height - s.height) / 2), proposal: .unspecified)
+                x += s.width + spacing
+            }
+            y += row.height + lineSpacing
+        }
+    }
+
+    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(width: CGFloat, _ subviews: Subviews) -> [Row] {
+        var rows: [Row] = [], cur = Row()
+        for i in subviews.indices {
+            let s = subviews[i].sizeThatFits(.unspecified)
+            let w = cur.items.isEmpty ? s.width : cur.width + spacing + s.width
+            if w > width, !cur.items.isEmpty { rows.append(cur); cur = Row() }
+            cur.width = cur.items.isEmpty ? s.width : cur.width + spacing + s.width
+            cur.items.append(i); cur.height = max(cur.height, s.height)
+        }
+        if !cur.items.isEmpty { rows.append(cur) }
+        return rows
+    }
+}

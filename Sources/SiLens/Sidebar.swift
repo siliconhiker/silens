@@ -9,7 +9,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .overview: "Overview"
-        case .power: T("功耗、散热与降频", "Power, Thermal & Throttling")
+        case .power: T("功耗、散热与降频", "Power & Heat")
         case .apps: T("各 App", "Apps")
         case .diagnose: T("耗电诊断", "Battery Diagnosis")
         case .ranking: T("耗电排行", "Energy Ranking")

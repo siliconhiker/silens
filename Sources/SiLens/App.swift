@@ -40,11 +40,14 @@ struct RootView: View {
             // 窗口关掉以后，点 Dock 图标或者再次打开 App 要能把窗口叫回来。只有视图拿得到“打开窗口”这个动作，存一份给 AppDelegate 用
             delegate.reopen = { [openWindow] in openWindow(id: "main") }
             engine.refresh(force: true)
+            #if DEBUG
             DevSnapshot.schedule(engine)
+            #endif
         }
     }
 }
 
+#if DEBUG
 /// 开发用：设了 SILENS_SNAPSHOT=<png 路径> 时，等 SILENS_SNAPSHOT_DELAY 秒（默认 50，等第一个分摊周期）后
 /// 强制刷新一次，把主窗口画成 PNG 然后退出。屏幕关着、窗口被挡住时 screencapture 拍不到，这个照样能拍
 @MainActor enum DevSnapshot {
@@ -80,6 +83,7 @@ struct RootView: View {
         }
     }
 }
+#endif
 
 struct MenuLabel: View {
     @ObservedObject var state: MenuState
