@@ -3,6 +3,7 @@ import Foundation
 
 /// 一个进程在一个分摊周期里的增量
 public struct ProcDelta: Sendable {
+    public var pid: Int32 = 0
     public var identity: Identity
     /// 在 P 核、E 核上跑的时间（秒）
     public var pSeconds: Double
@@ -60,7 +61,7 @@ public final class ProcessSampler {
             let ej = Double(d(c.energy, base.energy)) / 1e9, pj = Double(d(c.penergy, base.penergy)) / 1e9
             let wk = Double(d(c.wakeups, base.wakeups))
             guard t > 0 || ej > 0 || wk > 0 else { continue }
-            out.append(ProcDelta(identity: resolver.resolve(pid: pid, start: ru.ri_proc_start_abstime),
+            out.append(ProcDelta(pid: pid, identity: resolver.resolve(pid: pid, start: ru.ri_proc_start_abstime),
                                  pSeconds: min(pt, t), eSeconds: max(0, t - pt), pJoules: pj, eJoules: max(0, ej - pj), idleWakeups: wk))
         }
         resolver.prune(alive: Set(cur.keys.map(\.pid)))

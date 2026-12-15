@@ -17,6 +17,9 @@
 //   siprobe coalitions [秒]          各应用组这段时间的 CPU、GPU、ANE 模型功率和 CPU 时间（默认 5 秒），按应用组 id 列，JSON
 //   siprobe ioreport [秒]            IOReport 一次取样：各簇频率和忙碌、在跑的核数、GPU、CLPC 模型功率、内存带宽、片上各域（默认 5 秒），JSON
 //   siprobe temps                    按芯片配置的温度分组读一遍，JSON
+//   siprobe live [分钟]              跑一个和 App 里一样的采样器（设了 SILENS_DATA_DIR 才写盘），每个分摊周期打印一行 JSON：分摊结果按应用组 id、
+//                                    底数和来源、护栏、最近一个点的散热数据。和看板对数用。SILENS_NO_CLPC=1 时不用 CLPC（走护栏 1）；
+//                                    SILENS_FLOORS='{"cpu_p":0.03,…}' 固定各路底数
 //   siprobe calibrate-screen          扫 11 档亮度，量“其他”那一块，打印可以贴进芯片配置的 screen 段（约 4 分钟）
 import Foundation
 import SiLensCore
@@ -102,6 +105,40 @@ case "ioreport":
     out["mem_rd"] = s.memRead as Any; out["mem_wr"] = s.memWrite as Any
     if !s.pmp.isEmpty { out["pmp_w"] = s.pmp.mapValues { $0 / dt } }
     print(json(out.mapValues { $0 is NSNull ? NSNull() : $0 }))
+case "live":
+    let mins = args.count > 1 ? Double(args[1]) ?? 10 : 10
+    var prof = requireProfile()
+    if ProcessInfo.processInfo.environment["SILENS_NO_CLPC"] == "1" { prof.clpc = nil }
+    // 给了 SILENS_DATA_DIR 时也写盘（验收存储和迁移用）；不给就不写。绝不碰默认的数据目录
+    let liveStore = ProcessInfo.processInfo.environment["SILENS_DATA_DIR"].map { try! Store(dir: URL(fileURLWithPath: $0)) }
+    if let e = liveStore?.migrationError { fail(e) }
+    let sampler = Sampler(profile: prof, machine: machine, store: liveStore)
+    if let f = ProcessInfo.processInfo.environment["SILENS_FLOORS"], let d = try? JSONDecoder().decode([String: Double].self, from: Data(f.utf8)) {
+        sampler.floorOverride = d
+    }
+    sampler.onUpdate = { [unowned sampler] in
+        guard let s = sampler.split else { return }
+        let r = { (x: Double) in (x * 1e4).rounded() / 1e4 }
+        var out: [String: Any] = ["ts": s.ts, "dt": r(s.dt), "rails_w": r(s.rails), "floor_w": r(s.floorW), "listed_w": r(s.listedW),
+                                  "unlisted_w": r(s.unlistedW), "temp_w": r(s.tempW), "floors": s.floors.mapValues(r), "floor_src": s.floorSource,
+                                  "floor_overall": s.floorOverall, "clpc": s.clpc, "busy_p": r(s.busyP), "busy_e": r(s.busyE),
+                                  "guard": ["k": r(s.k), "k_gpu": r(s.kGPU), "cpu_idle": s.cpuIdle, "capped_cpu": s.cappedCPU, "capped_gpu": s.cappedGPU]]
+        out["groups"] = sampler.apps.filter { ($0.share?.totalW ?? 0) >= 0.0005 || $0.cpuPct >= 1 }.map { a -> [String: Any] in
+            ["key": a.key.id, "name": a.name, "klass": a.klass.rawValue, "cids": a.cids, "cpu_pct": r(a.cpuPct), "gpu_pct": r(a.gpuPct),
+             "cpu_w": r((a.share?.cpuW ?? 0) + (a.share?.aneW ?? 0)), "ane_w": r(a.share?.aneW ?? 0), "gpu_w": r(a.share?.gpuW ?? 0),
+             "cpu_model_w": r(a.cpuModelW), "gpu_model_w": r(a.gpuModelW), "ane_model_w": r(a.aneModelW)]
+        }
+        if let p = sampler.points().last {
+            let nn = { (x: Double?) -> Any in x.map { r($0) as Any } ?? NSNull() }
+            out["point"] = ["total": r(p.total), "p_ghz": nn(p.th.pGHz), "e_ghz": nn(p.th.eGHz), "gpu_use": nn(p.th.gpuUse), "p_cores": nn(p.th.pCores),
+                            "t_p": nn(p.th.tP), "t_gpu": nn(p.th.tGpu), "level": p.th.level.map { $0 as Any } ?? NSNull(),
+                            "clpc": p.clpc?.mapValues(r) ?? [:], "disk_r": nn(p.diskRead), "net_rx": nn(p.netRx)]
+        }
+        print(json(out.mapValues { $0 is NSNull ? NSNull() : $0 }))
+    }
+    sampler.start()
+    RunLoop.main.run(until: Date().addingTimeInterval(mins * 60))
+    sampler.stop()
 case "temps":
     let prof = requireProfile()
     let keys = SMC.floatKeys { prof.wantsTemperature($0) }

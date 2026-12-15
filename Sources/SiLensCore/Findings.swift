@@ -188,23 +188,23 @@ extension Store {
             x.sleepHours = d(r[0]); x.sleepWh = d(r[1]); x.darkWakes = Int(d(r[2]))
         }
 
-        // App：后台（2）和无人值守（3），用电池，按电源轨分摊（mode 0）
+        // App：后台（2）和无人值守（3），用电池，按电源轨分摊（mode 2；0.2 的 mode 0 已在升级时删掉）
         let names = Dictionary(query("SELECT app, name, via_resp FROM apps").compactMap { r -> (String, (String, Bool))? in
             guard let a = r[0] as? String else { return nil }
             return (a, ((r[1] as? String) ?? a, d(r[2]) > 0))
         }, uniquingKeysWith: { a, _ in a })
         let rows = query("""
             SELECT app, sum(cpu_wh + gpu_wh), sum(active_s), sum(cpu_wh), sum(gpu_wh), sum(wake_n), sum(wake_s)
-            FROM app_hours WHERE src = 0 AND state >= 2 AND mode = 0 AND hour > \(h24) GROUP BY app HAVING sum(cpu_wh + gpu_wh) >= 0.3
+            FROM app_hours WHERE src = 0 AND state >= 2 AND mode = 2 AND hour > \(h24) GROUP BY app HAVING sum(cpu_wh + gpu_wh) >= 0.3
             """)
         for r in rows {
             guard let app = r[0] as? String else { continue }
             let days = (0..<3).reversed().map { i -> (wh: Double, s: Double) in
                 let a = h - 24 * (i + 1), b = h - 24 * i
-                let q = query("SELECT sum(cpu_wh + gpu_wh), sum(active_s) FROM app_hours WHERE app = '\(app.replacingOccurrences(of: "'", with: "''"))' AND src = 0 AND state >= 2 AND mode = 0 AND hour > \(a) AND hour <= \(b)").first
+                let q = query("SELECT sum(cpu_wh + gpu_wh), sum(active_s) FROM app_hours WHERE app = '\(app.replacingOccurrences(of: "'", with: "''"))' AND src = 0 AND state >= 2 AND mode = 2 AND hour > \(a) AND hour <= \(b)").first
                 return (d(q?[0] ?? nil), d(q?[1] ?? nil))
             }
-            let exe = query("SELECT exe FROM app_exe_hours WHERE app = '\(app.replacingOccurrences(of: "'", with: "''"))' AND mode = 0 AND hour > \(h24) GROUP BY exe ORDER BY sum(wh) DESC LIMIT 1").first?.first as? String
+            let exe = query("SELECT exe FROM app_exe_hours WHERE app = '\(app.replacingOccurrences(of: "'", with: "''"))' AND mode = 2 AND hour > \(h24) GROUP BY exe ORDER BY sum(wh) DESC LIMIT 1").first?.first as? String
             let n = names[app] ?? (app, false)
             x.apps.append(.init(key: app, name: n.0, viaResponsibility: n.1, bgWh: d(r[1]), bgActiveS: d(r[2]), cpuWh: d(r[3]), gpuWh: d(r[4]),
                                 wakeN: d(r[5]), wakeS: d(r[6]), days: days, topExe: exe))
@@ -252,7 +252,7 @@ extension Store {
         return (s[0] > 0 ? wh[0] * 3600 / s[0] : nil, s[0], allS > 0 ? (wh[0] + wh[1]) * 3600 / allS : nil, allS)
     }
 
-    /// 过去 n 小时各块的能量（用于排行页的“系统和读不到的进程”“空闲底数”对照）
+    /// 过去 n 小时各块的能量（用于排行页的“没列出的进程和内核”“底数”对照）
     public func blockEnergy(hours: Int, now: Double) -> [String: Double] {
         let h = Int(now / 3600) - hours
         var out: [String: Double] = [:]

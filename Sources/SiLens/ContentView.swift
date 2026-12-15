@@ -201,16 +201,16 @@ struct RankingView: View {
                 if !engine.basicMode {
                     Divider()
                     GridRow {
-                        Text("系统和读不到的进程").foregroundStyle(.secondary); Text(energy(engine.rankBlocks["sys"] ?? 0)); Text(""); Text(""); Text("")
+                        Text("没列出的进程和内核").foregroundStyle(.secondary); Text(energy(engine.rankBlocks["unlisted"] ?? 0)); Text(""); Text(""); Text("")
                     }.font(.system(size: 12)).monospacedDigit()
                     GridRow {
-                        Text("空闲底数").foregroundStyle(.secondary); Text(energy(engine.rankBlocks["idle"] ?? 0)); Text(""); Text(""); Text("")
+                        Text("底数").foregroundStyle(.secondary); Text(energy(engine.rankBlocks["floor"] ?? 0)); Text(""); Text(""); Text("")
                     }.font(.system(size: 12)).monospacedDigit()
                 }
             }
             Text(engine.basicMode
-                 ? "基础模式下这里是内核按自己的模型给每个进程记的 CPU 能量：不含 GPU，没有经过电源轨校准（在 M5 上比实测高约 1.6 倍），只用来排先后。"
-                 : String(format: "各行相加（%.1f Wh，含最后两行）等于 CPU 和 GPU 各路电源轨的实测，不等于整机：内存、屏幕、SSD、转换损耗不分给 App。", total + (engine.rankBlocks["sys"] ?? 0) + (engine.rankBlocks["idle"] ?? 0)))
+                 ? "基础模式下这里是内核按自己的模型给每个应用组记的 CPU、GPU、ANE 能量，没有经过电源轨校准，只用来排先后。"
+                 : String(format: "各行相加（%.1f Wh，含最后两行）等于 CPU 和 GPU 各路电源轨的实测，不等于整机：内存、屏幕、SSD、转换损耗不分给 App。", total + (engine.rankBlocks["unlisted"] ?? 0) + (engine.rankBlocks["floor"] ?? 0)))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { engine.refreshRanking() }

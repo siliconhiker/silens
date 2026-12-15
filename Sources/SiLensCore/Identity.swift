@@ -61,10 +61,10 @@ public final class IdentityResolver: @unchecked Sendable {
         return (Int32(s.pbsi_ppid), s.pbsi_uid, 0)
     }
 
-    /// 读不到路径时（别的用户的进程、刚退出的进程）退回内核记的短名字
-    static func shortName(_ pid: Int32) -> String {
+    /// 读不到路径时（别的用户的进程、刚退出的进程）退回内核记的短名字；也读不到时 nil（不生成 "pid <n>" 这种随机键）
+    static func shortName(_ pid: Int32) -> String? {
         var buf = [CChar](repeating: 0, count: 64)
-        return proc_name(pid, &buf, 64) > 0 ? String(cString: buf) : "pid \(pid)"
+        return proc_name(pid, &buf, 64) > 0 ? String(cString: buf) : nil
     }
 
     /// 路径里最外层的 .app：这样 Chrome Helper、各种 XPC 服务都并回主 App
@@ -89,7 +89,7 @@ public final class IdentityResolver: @unchecked Sendable {
         let k = Key(pid: pid, start: start)
         if let id = cache[k] { return id }
         let path = Self.path(pid)
-        let exe = path.isEmpty ? Self.shortName(pid) : (path as NSString).lastPathComponent
+        let exe = path.isEmpty ? (Self.shortName(pid) ?? "pid \(pid)") : (path as NSString).lastPathComponent
         var result: Identity
         if let app = Self.outermostApp(path) {
             let b = bundle(atAppPath: app)

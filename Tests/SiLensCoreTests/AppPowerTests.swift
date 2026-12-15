@@ -1,4 +1,5 @@
 import XCTest
+import SQLite3
 @testable import SiLensCore
 
 final class AppPowerTests: XCTestCase {
@@ -176,5 +177,88 @@ final class ClampTests: XCTestCase {
                     Thermal.ClampSample(end: 55, dt: 5, pCores: 0, eCap: 0.972, eCores: 2.0),
                     Thermal.ClampSample(end: 60, dt: 5, pCores: 0, eCap: 0.972, eCores: 2.0)]
         XCTAssertNil(Thermal.clamp(rows, eFloorGHz: 0.972))
+    }
+}
+
+final class StoreMigrationTests: XCTestCase {
+    func tmp() -> URL {
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("silens-test-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+
+    /// 0.2 的库：user_version 0、旧结构的 app_hours；迁移后逐 App 的历史清空、整机和各模块保留、版本为 1、raw 分片删掉
+    func testMigrateFrom02() throws {
+        let dir = tmp()
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("raw"), withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(dir.appendingPathComponent("silens.db").path, &db), SQLITE_OK)
+        sqlite3_exec(db, """
+        CREATE TABLE hour_blocks (hour INTEGER, src INTEGER, block TEXT, wh REAL, PRIMARY KEY (hour, src, block));
+        CREATE TABLE hours (hour INTEGER, src INTEGER, up_s REAL, screen_s REAL, bright_s REAL, save50_wh REAL,
+            other_ex_s REAL, other_ex_wh REAL, idle_screen_s REAL, idle_screen_wh REAL, glass_s REAL, glass_wh REAL, external_s REAL, PRIMARY KEY (hour, src));
+        CREATE TABLE app_hours (hour INTEGER, src INTEGER, app TEXT, state INTEGER, mode INTEGER,
+            cpu_wh REAL, gpu_wh REAL, active_s REAL, wake_n REAL, wake_s REAL, PRIMARY KEY (hour, src, app, state, mode));
+        CREATE TABLE app_exe_hours (hour INTEGER, app TEXT, exe TEXT, mode INTEGER, wh REAL, PRIMARY KEY (hour, app, exe, mode));
+        CREATE TABLE apps (app TEXT PRIMARY KEY, name TEXT, via_resp INTEGER);
+        CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT);
+        INSERT INTO hour_blocks VALUES (1, 0, 'cpu_p', 2.0), (1, 0, 'sys', 0.5), (1, 0, 'idle', 0.3);
+        INSERT INTO hours VALUES (1, 0, 3600, 3000, 1500, 0, 0, 0, 0, 0, 900, 0.4, 0);
+        INSERT INTO app_hours VALUES (1, 0, 'com.x', 2, 0, 1, 0.1, 60, 10, 60);
+        INSERT INTO apps VALUES ('com.x', 'X', 0);
+        INSERT INTO meta VALUES ('baselines', '{}'), ('screen_curve', '{}');
+        """, nil, nil, nil)
+        sqlite3_close(db)
+        FileManager.default.createFile(atPath: dir.appendingPathComponent("raw/raw-1.jsonl").path, contents: Data("{}\n".utf8))
+
+        let s = try Store(dir: dir)
+        XCTAssertTrue(s.writable)
+        XCTAssertEqual(s.query("PRAGMA user_version").first?.first as? Int64, 1)
+        XCTAssertTrue(s.query("SELECT * FROM app_hours").isEmpty)
+        XCTAssertEqual(s.query("SELECT block FROM hour_blocks ORDER BY block").compactMap { $0.first as? String }, ["cpu_p"])
+        XCTAssertEqual(s.query("SELECT glass_s, up_s FROM hours").first?.compactMap { $0 as? Double }, [0, 3600])
+        XCTAssertNil(s.meta("baselines", as: [String: Int].self))
+        XCTAssertNotNil(s.meta("screen_curve", as: [String: Int].self))
+        XCTAssertNotNil(s.migratedAt)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("raw/raw-1.jsonl").path))
+        // 新结构能写：ane_wh、is_sys、分钟表
+        var d = Store.Delta()
+        var av = Store.Delta.AppVals(); av.cpu = 1; av.ane = 0.2
+        d.apps[.init(hour: 2, src: 0, app: "sys:x", state: 3, mode: 2)] = av
+        d.names["sys:x"] = ("x", false, true)
+        var m = Store.Minute(); m.add("total", 5, 30); m.awake = 30
+        d.minutes[100] = m
+        XCTAssertTrue(s.commit(d))
+        XCTAssertTrue(s.commit(d))       // 再提交一次：在已有的数上加
+        XCTAssertEqual(s.query("SELECT ane_wh FROM app_hours").first?.first as? Double, 0.4)
+        XCTAssertEqual(s.query("SELECT is_sys FROM apps").first?.first as? Int64, 1)
+        let mm = s.minutes(from: 0, to: 1000)[100]!
+        XCTAssertEqual(mm.awake, 60); XCTAssertEqual(mm.mean("total"), 5); XCTAssertEqual(mm.vals["total"]![1], 60)
+        // 再打开一次不会再迁移
+        let s2 = try Store(dir: dir)
+        XCTAssertEqual(s2.query("SELECT count(*) FROM app_hours").first?.first as? Int64, 1)
+    }
+
+    func testFreshDatabase() throws {
+        let s = try Store(dir: tmp())
+        XCTAssertEqual(s.query("PRAGMA user_version").first?.first as? Int64, 1)
+        XCTAssertNil(s.migratedAt)
+        XCTAssertFalse(s.query("SELECT name FROM sqlite_master WHERE name = 'minutes'").isEmpty)
+    }
+
+    /// 跨分钟的点按重叠秒数拆到两行；等级表的累计
+    func testMinuteSplit() {
+        var b = Breakdown(total: 10, main: 6, off: 3, usb: 0, ac: false, blocks: [2, 1], railsOther: 0, rest: 3)
+        b.off = 3
+        var p = PointRow(ts: 6003, dt: 6, src: 0, b: b, usbLoss: 0, acLoss: 0, acIn: nil, bright: 0.5, builtinOn: true, externalOn: false)
+        p.th.level = 1; p.th.pCores = 5; p.th.pGHz = 4; p.th.pCap = 4.6
+        var ms: [Int: Store.Minute] = [:]
+        Store.Minute.add(p, to: &ms, blockIDs: ["cpu_p", "gpu"], nP: 6)
+        XCTAssertEqual(ms[99]!.awake, 3, accuracy: 1e-9); XCTAssertEqual(ms[100]!.awake, 3, accuracy: 1e-9)
+        XCTAssertEqual(ms[99]!.mean("cpu_p"), 2); XCTAssertEqual(ms[100]!.on, 3, accuracy: 1e-9)
+        // 等级 1：秒、P 占满秒、GHz×秒、最高档×秒、有效秒、W×秒
+        for (a, b) in zip(ms[100]!.lv["1"]!, [3, 3, 12, 13.8, 3, 30]) { XCTAssertEqual(a, b, accuracy: 1e-9) }
+        let f = ms[100]!.floorSample(blockIDs: ["cpu_p", "gpu"])!
+        XCTAssertEqual(f.values[.cpuP], 2); XCTAssertTrue(f.screenOn)
     }
 }

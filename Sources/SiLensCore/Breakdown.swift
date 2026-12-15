@@ -95,6 +95,11 @@ public struct PowerRow: Codable, Sendable {
     /// 从“其他”里拆出来的两份估算损耗（off 已经扣掉了它们）
     public var usbLoss: Double?
     public var acLoss: Double?
+    /// 适配器输入功率
+    public var acIn: Double?
+    /// 0.3 起：sysW 是“未列出”（分不下去的，含不落盘的临时行），idleW 是四路的底数；这里是各路底数和来源
+    public var floors: [String: Double]?
+    public var floorSrc: String?
 
     public var ac: Bool { src != 0 }
     public var start: Double { ts - dt }

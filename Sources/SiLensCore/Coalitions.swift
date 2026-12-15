@@ -51,6 +51,17 @@ public struct CoalitionUsage: Sendable, Equatable {
     }
 
     /// 两次累计值之差；计数器只增不减，出现负数（应用组 id 被复用）按 0 算。footprint 取新值
+    /// 两组相加（同一个键下的几个应用组合成一行）；footprint 也相加
+    public func plus(_ o: CoalitionUsage) -> CoalitionUsage {
+        CoalitionUsage(cpuTime: cpuTime + o.cpuTime, cpuPTime: cpuPTime + o.cpuPTime, energyJ: energyJ + o.energyJ, gpuTime: gpuTime + o.gpuTime,
+                       gpuEnergyJ: gpuEnergyJ + o.gpuEnergyJ, aneEnergyJ: aneEnergyJ + o.aneEnergyJ, interruptWakeups: interruptWakeups + o.interruptWakeups,
+                       idleWakeups: idleWakeups + o.idleWakeups, instructions: instructions + o.instructions, cycles: cycles + o.cycles,
+                       pInstructions: pInstructions + o.pInstructions, pCycles: pCycles + o.pCycles, bytesRead: bytesRead + o.bytesRead,
+                       bytesWritten: bytesWritten + o.bytesWritten, footprint: footprint + o.footprint,
+                       cpuBilledToMe: cpuBilledToMe + o.cpuBilledToMe, cpuBilledToOthers: cpuBilledToOthers + o.cpuBilledToOthers,
+                       gpuBilledToMe: gpuBilledToMe + o.gpuBilledToMe, gpuBilledToOthers: gpuBilledToOthers + o.gpuBilledToOthers)
+    }
+
     public func minus(_ p: CoalitionUsage) -> CoalitionUsage {
         func d(_ a: Double, _ b: Double) -> Double { max(0, a - b) }
         return CoalitionUsage(cpuTime: d(cpuTime, p.cpuTime), cpuPTime: d(cpuPTime, p.cpuPTime), energyJ: d(energyJ, p.energyJ),

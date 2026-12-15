@@ -128,7 +128,7 @@ final class Engine: ObservableObject {
 
     func refreshRanking() {
         guard let store else { return }
-        ranking = store.ranking(hours: rankHours, now: Clock.wall, mode: basicMode ? 1 : 0)
+        ranking = store.ranking(hours: rankHours, now: Clock.wall, mode: basicMode ? 3 : 2)
         rankBlocks = store.blockEnergy(hours: rankHours, now: Clock.wall)
     }
 
