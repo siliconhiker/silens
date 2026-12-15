@@ -33,15 +33,35 @@ SiLens 里和芯片有关的知识全部在一份 JSON 里（`Sources/SiLensCore
 | `notes.rest` | “主轨其余”里有什么 | 第 5、6 步的结论 |
 | `notes.off` | “其他”里有什么 | 第 4、6 步的结论 |
 | `notes.total` | 整机读数的精度 | 第 3 步的结论 |
-| `blocks[].role` | 分摊到 App 时这一路按什么分：`cpu_p`（按各进程在 P 核上的内核能量）、`cpu_e`、`cpu_shared`（CPU 缓存这类两簇共用的，按 P、E 两路已分到的比例）、`gpu`（按 GPU 时间）。不填就不分到 App | 第 5 步 |
+| `blocks[].role` | 分摊到 App 时这一路归哪一块：`cpu_p`、`cpu_e`、`cpu_shared`（CPU 缓存这类两簇共用的）、`gpu`。0.3 起这几路实测减底数之后，CPU 三路合在一起、GPU 单独，按各应用组的模型能耗比例分（见 README“把功率分到 App”）。不填就不分到 App | 第 5 步 |
 | `screen` | 屏幕标定，按机型存；可以加 `screenOffWatts`（关掉显示器、系统没睡时“其他”的功率） | 第 7 步。不写也行：App 会用电池时从历史里自学这条曲线 |
-| `idleBaselines` | 各模块（按 block id）真正空闲时的功率初值，W。App 会从历史里自学，样本不够 15 分钟时用这个 | 第 6 步：没有负载、GPU 客户端合计不到 1% 时读各路的低分位 |
+| `idleBaselines` | 0.2 用的空闲底数初值，0.3 起不再读，换成下面的 `floorDefaults`。旧配置留着也没关系 | — |
 | `gpuPeakWatts` | GPU 那一路满载时的功率，W。分摊时给每个 GPU 客户端封顶 | 第 5 步的 GPU 负载 |
 | `conversionLossRatio` | 有读数的各路每多 1 W，“主轨其余”约多出多少瓦（降压转换损耗）。只在换算“能多用多久”时用 | 第 6 步：拟合“主轨其余 ≈ 截距 + 系数 × 各路之和” |
 | `glassSavingRatio` | 把 Liquid Glass 调到最不透明后，WindowServer 的 GPU 功率下降的比例。不写就只报耗电、不报能省多少 | 可选实验，见第 6 步 |
 | `batteryNominalVolts` | 电池标称电压，按机型存，V。系统不报这个数，用来把 mAh 换成 Wh | 机型规格页上的电池 Wh ÷ `siprobe export` 里的设计容量（mAh） × 1000 |
 
-没有芯片配置的机器会进“基础模式”：能看整机功耗（`PSTR`，读不到时只在用电池时用电池的电压 × 电流）、按内核估算的排行（不含 GPU，只用来排先后）和睡眠耗电。上面的配置写好之后就是完整模式。
+### 0.3 加的字段
+
+都可以不写，不写的部分界面上就不显示。M5 的 [t8142.json](../Sources/SiLensCore/Resources/chips/t8142.json) 里每项都有。
+
+| 字段 | 含义 | 怎么得到 |
+|---|---|---|
+| `floorDefaults` | 各路底数（这一路不干活也在耗的电，关掉哪个 App 都省不下来）的初值，W，键是 `cpu_p`、`cpu_e`、`sram`、`gpu`、`rest`、`dram`。App 从真正空闲的样本里自学，样本不够时用它，绝不拿忙碌样本凑 | 第 6 步：屏幕亮着、没有负载、GPU 客户端合计不到 1% 时各路的低分位 |
+| `clpc` | 芯片自带能耗模型（CLPC）的隐藏通道：`driver`（AppleCLPC 驱动的包名）、`osMajor`（在哪个系统大版本上核对过）、`channels`（`cpu`、`gpu`、`ane`、`dram`、`dcs`、`pkg` 各自的通道号，十六进制字符串）。驱动包名或系统大版本对不上就不订阅，分摊退回只用应用组账 | `siprobe ioreport` 列出通道，跑一个只用 GPU、只用 ANE 的负载看哪个通道跟着涨 |
+| `temperature` | 温度分组：`cpuP`、`cpuE`、`gpu`、`ane`、`skin`、`palm`、`battery`，每组取最大值。每组写 `pattern`（整个键名匹配的正则）或 `keys`；`preferSuffix` 处理成对出现的键（M1 上 `*z` 叠了固定裕量，只取 `*a`）；`fallbackKeys`、`hidProduct` 是本组读不到时的退路 | `siprobe temps`：空闲 5 分钟、CPU 满载、GPU 满载各看一次，看哪些键跟着哪种负载涨 |
+| `peaks` | `ipcP`、`ipcE`（实测的 IPC 峰值）、`aneModelW`（ANE 跑满时 CLPC 给的模型功率）。Overview 上的百分比用它当满格 | 跑一个高 IPC 的小循环；跑满 ANE 的 Core ML 模型 |
+| `batteryRatedWh` | 电池额定能量，Wh。剩余能量 = 剩余容量 × 它 ÷ 设计容量 | 机型规格页 |
+| `restBaseWatts`、`totalUncertaintyWatts` | “主轨其余”的基础开销、整机读数的不确定度，W。只写进说明文字 | 第 6 步的拟合截距；第 3 步的对照 |
+| `ui` | `coreNames`（P、E 两种核叫什么）、`ipcWidth`（每周期最多发射几条指令）、`memBandwidthGBs`（内存理论带宽）。表头说明和提示里用 | 公开资料 |
+| `liveNotes` | 分解树下面带实时数值的说明条（语法见 [LiveText.swift](../Sources/SiLensCore/LiveText.swift)） | 可选 |
+| `keyNotes` | “电源轨读数”页上每个键的名字和证据，鼠标悬停显示 | 第 5 步的实验记录 |
+
+### 英文文案
+
+界面有中英两种语言。配置里给人看的文字都可以配一个英文版，字段名是原名加 `En`：`blocks[].nameEn`、`blocks[].noteEn`，`notes` 下的 `restEn`、`offEn`、`totalEn`、`mainSubEn`、`restSubEn`、`outsideSubEn`、`offSubEn`，`keyNotes` 每项的 `labelEn`、`noteEn`，`liveNotes` 的 `titleEn` 和每项的 `textEn`、`elseTextEn`。没写英文的，英文界面上显示中文原文，不会空着。
+
+没有芯片配置的机器会进“基础模式”：能看 Overview（整机功耗、每核占用、内存、电池；温度要配置里的 `temperature` 才有）、各 App 表（功耗是内核的模型值，只用来排先后）、按内核估算的排行和睡眠耗电。整机功耗用 `PSTR`，读不到时只在用电池时用电池的电压 × 电流。上面的配置写好之后就是完整模式。
 
 `blocks` 的顺序就是堆叠图从下往上的顺序。没有列进 `blocks` 的电源轨不会丢，它们合在“其他部件”里；所以先只对出把握大的几路，以后再补，分解的总和始终等于整机。
 

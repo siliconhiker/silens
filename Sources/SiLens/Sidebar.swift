@@ -63,7 +63,7 @@ struct MainView: View {
             }
             .navigationTitle(engine.page.title)
             .toolbar {
-                if engine.page.usesWindow {
+                if engine.page.usesWindow && !(engine.basicMode && engine.page == .power) {
                     ToolbarItem {
                         Picker(T("时间窗", "Time window"), selection: $engine.window) {
                             ForEach(Engine.windows, id: \.self) { Text(windowLabel($0)).tag($0) }
