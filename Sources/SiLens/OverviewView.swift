@@ -26,7 +26,7 @@ struct OverviewView: View {
         let top = engine.apps.filter { !$0.unnamed && $0.share != nil }.max { ($0.share?.totalW ?? 0) < ($1.share?.totalW ?? 0) }
         let facts = Overview.Facts(totalW: total,
                                    top: top.map { (AppInfo.info(key: $0.key.id, fallbackName: $0.name).name, $0.share?.totalW ?? 0) },
-                                   level: engine.points.last?.th.level, clamped: engine.recorder.clamp != nil,
+                                   level: engine.points.last?.th.level, clamped: engine.clamp != nil,
                                    src: engine.points.last?.src ?? 0, batteryMinutes: batteryMinutes(engine))
         return Overview.headline(facts).text
     }
@@ -179,7 +179,6 @@ struct CPUCard: View {
         if let g, let s {
             let share = tot > 0 ? String(format: "%.0f%%", 100 * g.cpuPct / tot) : "–"
             let ipc = { (x: Double?) in x.map { String(format: "%.2f", $0) } ?? "–" }
-            let pk = engine.profile?.peaks
             let ipcT = { (x: Double?, peak: Double?, c: String) -> String in
                 guard let x else { return T("\(c) 核：这段时间几乎没跑", "\(c) cores: barely ran in this period") }
                 return T(String(format: "\(c) 核 IPC %.2f", x), String(format: "\(c)-core IPC %.2f", x))

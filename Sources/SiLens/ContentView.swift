@@ -258,6 +258,7 @@ struct RailsView: View {
     }
 
     private func read() {
+        guard engine.windowVisible else { return }      // 窗口被挡住时不读 SMC
         if all {
             Self.reader.read { v in values = v }
         } else {
@@ -304,7 +305,8 @@ struct AppLabel: View {
 }
 
 func hoursText(_ h: Double) -> String {
-    h >= 1 ? String(format: T("%.0f 小时 %02.0f 分", "%.0f h %02.0f min"), h.rounded(.down), (h - h.rounded(.down)) * 60) : String(format: T("%.0f 分钟", "%.0f min"), h * 60)
+    let m = Int((h * 60).rounded())
+    return m >= 60 ? String(format: T("%d 小时 %02d 分", "%d h %02d min"), m / 60, m % 60) : String(format: T("%d 分钟", "%d min"), m)
 }
 
 /// 升级到 0.3 时清掉了旧算法的逐 App 历史：所选时间段早于升级时刻时说明逐 App 的数据从哪天起

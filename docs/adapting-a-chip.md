@@ -231,6 +231,6 @@ siprobe sample 6
 |---|---|---|
 | 有一个“主电源轨”的键，整机 − 它 ≈ 屏幕 | 树少一层，屏幕拆不出来 | `Breakdown.split`（让 `main` 可以没有），`TreeView.swift` 里的 `Engine.tree()` |
 | 一个模块的功率 = 若干路电源轨之和 | 比如需要“A 轨减 B 轨” | `ChipProfile.Block` 加字段，`Breakdown.split` 里算 `blocks` 的那一行 |
-| GPU 驱动把逐进程 GPU 时间挂在 `IOAccelerator` 的子节点的 `AppUsage` 里 | 归因的 GPU 表是空的（`siprobe gpu` 会直接报错） | `GPUClients.swift` |
+| GPU 驱动把逐进程 GPU 时间挂在 `IOAccelerator` 的子节点的 `AppUsage` 里 | 只影响 `siprobe gpu` 和 `export`（会报错）；0.3 起分摊和各 App 表的 GPU 读应用组账，不受影响 | `GPUClients.swift` |
 
 改了配置格式里已有字段的含义时，把 `ChipProfile.currentSchema` 和所有 JSON 里的 `schema` 一起加一，旧格式的文件会被跳过而不是被读错。只是新增可省的字段不用加。

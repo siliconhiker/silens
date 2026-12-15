@@ -61,7 +61,7 @@ public enum Brightness {
 
 /// 电池和电源。全部读自 AppleSmartBattery，不需要 root
 public enum Battery {
-    nonisolated(unsafe) private static let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+    private static let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
 
     public enum Source: Int, Codable, Sendable { case battery = 0, ac = 1, charging = 2 }
 

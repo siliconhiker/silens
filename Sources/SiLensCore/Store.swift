@@ -290,7 +290,7 @@ public final class Store: @unchecked Sendable {
     // MARK: 其他表
 
     public func addSleep(start: Double, end: Double, wh: Double?, acStart: Bool, acEnd: Bool, darkWakes: Int?) {
-        lock.withLock {
+        _ = lock.withLock {
             exec("INSERT OR REPLACE INTO sleeps VALUES (\(start), \(end), \(wh.map { "\($0)" } ?? "NULL"), \(acStart ? 1 : 0), \(acEnd ? 1 : 0), \(darkWakes.map { "\($0)" } ?? "NULL"))")
         }
     }
@@ -314,7 +314,7 @@ public final class Store: @unchecked Sendable {
     }
 
     public func setIgnore(app: String, until: Double?) {
-        lock.withLock {
+        _ = lock.withLock {
             if let until { exec("INSERT OR REPLACE INTO ignores VALUES ('\(app.replacingOccurrences(of: "'", with: "''"))', \(until))") }
             else { exec("DELETE FROM ignores WHERE app = '\(app.replacingOccurrences(of: "'", with: "''"))'") }
         }

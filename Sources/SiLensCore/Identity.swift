@@ -47,7 +47,9 @@ public final class IdentityResolver: @unchecked Sendable {
 
     public static func path(_ pid: Int32) -> String {
         var buf = [CChar](repeating: 0, count: 4096)
-        return proc_pidpath(pid, &buf, 4096) > 0 ? String(cString: buf) : ""
+        if proc_pidpath(pid, &buf, 4096) > 0 { return String(cString: buf) }
+        // App 运行中自动更新、磁盘上的二进制被换掉后 proc_pidpath 拿不到；退回启动时的参数里的路径（和看板 collector.py 一样）
+        return execPathAtLaunch(pid) ?? ""
     }
 
     /// 父进程、所属用户、启动时刻。完整信息只有自己用户的进程读得到；别的用户（WindowServer 是 _windowserver）

@@ -11,8 +11,9 @@ public enum Overview {
 
     /// 剩余时间：一小时以上写“x 小时 y 分”
     public static func hoursMinutes(_ minutes: Double) -> LocalizedText {
-        minutes >= 60 ? L("\(Int(minutes / 60)) 小时 \(Int((minutes.truncatingRemainder(dividingBy: 60)).rounded())) 分", "\(Int(minutes / 60)) h \(Int((minutes.truncatingRemainder(dividingBy: 60)).rounded())) min")
-            : L("\(Int(minutes.rounded())) 分", "\(Int(minutes.rounded())) min")
+        // 先把总分钟数取整再拆，免得 119.6 分写成“1 小时 60 分”
+        let m = Int(minutes.rounded())
+        return m >= 60 ? L("\(m / 60) 小时 \(m % 60) 分", "\(m / 60) h \(m % 60) min") : L("\(m) 分", "\(m) min")
     }
 
     /// 底数的来源，长句（悬停）

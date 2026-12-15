@@ -359,5 +359,5 @@ case "calibrate-screen":
     print("\n贴进芯片配置的 \"screen\" 里：\n\"\(machine.model)\": " + json(["date": day, "totalKey": profile.keys.total[0], "points": points]))
 
 default:
-    fail("用法：siprobe info | keys [秒] | diff <秒> [标签] [-n 份数] [-- 命令…] | sample [次数] | gpu | cpu | topology | bench | export [秒] | calibrate-screen")
+    fail("用法：siprobe info | keys [秒] | diff <秒> [标签] [-n 份数] [-- 命令…] | sample [次数] | live | coalitions | ioreport | temps | gpu | cpu | topology | phase | bench | watch | fill-history | export [秒] | calibrate-screen")
 }

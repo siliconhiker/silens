@@ -56,7 +56,7 @@ final class Engine: ObservableObject {
     private var lastAppTs = 0.0
     /// 侧栏选中的页，下次打开还停在这一页
     @Published var page: Page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .overview {
-        didSet { UserDefaults.standard.set(page.rawValue, forKey: "page"); refresh(force: true) }
+        didSet { UserDefaults.standard.set(page.rawValue, forKey: "page"); thermalKey = ""; segmentKey = ""; refresh(force: true) }
     }
 
     struct Average {
@@ -133,11 +133,13 @@ final class Engine: ObservableObject {
         battery = b
         thermalSince = recorder.thermalChanges.last?.ts
         let key = "\(points.last?.ts ?? 0)|\(window)|\(history.count)"
-        if page == .power, key != thermalKey { thermalKey = key; refreshThermal(now: now) }
+        if page == .power, key != thermalKey {
+            thermalKey = key; refreshThermal(now: now)
+            // 堆叠图和跳变只在这一页上用
+            chart = ChartBucket.make(rows: history, window: window, parts: parts.count)
+            jumps = Attribution.jumps(history, since: (rows.last?.ts ?? now) - window)
+        }
         if page == .overview, key != segmentKey { segmentKey = key; refreshSegments() }
-        chart = ChartBucket.make(rows: history, window: window, parts: parts.count)
-        let t1 = rows.last?.ts ?? now
-        jumps = Attribution.jumps(history, since: t1 - window)
         if force { refreshRanking() }
     }
 
