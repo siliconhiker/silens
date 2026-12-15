@@ -29,7 +29,7 @@ enum Page: String, CaseIterable, Identifiable, Hashable {
     }
 
     /// 时间窗只对这几页有意义；别的页工具栏上不放
-    var usesWindow: Bool { self == .power || self == .apps || self == .diagnose }
+    var usesWindow: Bool { self == .overview || self == .power || self == .apps || self == .diagnose }
 }
 
 /// 主窗口：左侧栏，右边一页；工具栏放共用时间窗和整机瓦数
@@ -63,7 +63,7 @@ struct MainView: View {
             }
             .navigationTitle(engine.page.title)
             .toolbar {
-                if engine.page.usesWindow && !(engine.basicMode && engine.page == .power) {
+                if engine.page.usesWindow {
                     ToolbarItem {
                         Picker(T("时间窗", "Time window"), selection: $engine.window) {
                             ForEach(Engine.windows, id: \.self) { Text(windowLabel($0)).tag($0) }
@@ -80,14 +80,17 @@ struct MainView: View {
     private func rows(_ ps: [Page]) -> some View {
         ForEach(ps) { p in
             Label(p.title, systemImage: p.icon).tag(p)
-                .disabled(engine.basicMode && p == .power)
         }
     }
 
     @ViewBuilder private var page: some View {
         switch engine.page {
         case .overview: OverviewView()
-        case .power: engine.basicMode ? AnyView(BasicModeNote()) : AnyView(PowerThermalView())
+        case .power:
+            // 基础模式：没有芯片配置就没有分解树和堆叠图，但簇频率、热压力等级不靠配置，照常显示
+            if engine.basicMode {
+                VStack(alignment: .leading, spacing: 12) { BasicModeNote(); Divider().padding(.vertical, 6); ThermalSection() }
+            } else { PowerThermalView() }
         case .apps: EmptyView()
         case .diagnose: SummaryView()
         case .ranking: RankingView()
@@ -153,8 +156,8 @@ struct Pending: View {
 struct BasicModeNote: View {
     @EnvironmentObject var engine: Engine
     var body: some View {
-        Text(T("这颗芯片还没有芯片配置，没有分解和电源轨的数。整机功耗在工具栏上，电源轨的原始读数在“电源轨读数”。",
-               "This chip has no chip profile yet, so there's no breakdown or rail data. Whole-machine power is in the toolbar; raw rail readings are under Rail Readings."))
+        Text(T("这颗芯片还没有芯片配置，没有分解树和各块的数。整机功耗在工具栏上，电源轨的原始读数在“电源轨读数”；下面的频率和热压力不靠芯片配置，照常显示（温度要芯片配置才知道读哪几个传感器）。",
+               "This chip has no chip profile yet, so there's no breakdown tree or per-part data. Whole-machine power is in the toolbar and raw rail readings are under Rail Readings. Clock speeds and thermal pressure below don't need a profile and work as usual (temperatures need one to know which sensors to read)."))
             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

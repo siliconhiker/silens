@@ -279,7 +279,14 @@ struct PowerCell: View {
     var body: some View {
         switch item.kind {
         case .app(let a):
-            if let s = a.share {
+            if let s = a.share, engine.basicMode {
+                // 基础模式：没有电源轨可校准，这是内核模型自己的数（M5 上约为实测的 1.6 倍），只用来排先后，不和整机实测比
+                Text(s.totalW >= 0.995 ? String(format: "%.2f W", s.totalW) : String(format: "%.0f mW", 1000 * s.totalW)).monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .help(T(String(format: "估算：内核能耗模型给它记的 CPU %.3f W、GPU %.3f W，没经过电源轨校准（这颗芯片还没有芯片配置），只用来排先后", s.cpuW + s.aneW, s.gpuW),
+                            String(format: "Estimate: the kernel's energy model gives it CPU %.3f W and GPU %.3f W, not calibrated against power rails (this chip has no profile yet); use it only to rank apps", s.cpuW + s.aneW, s.gpuW)))
+            } else if let s = a.share {
                 let total = engine.recentMean(30) { $0.total } ?? 0
                 HStack(spacing: 4) {
                     Text(s.totalW >= 0.995 ? String(format: "%.2f W", s.totalW) : String(format: "%.0f mW", 1000 * s.totalW)).monospacedDigit()
@@ -409,7 +416,7 @@ struct Inspector: View {
             var out: [(String, String)] = [
                 ("CPU", pct(t?.cpuPct)), (T("P 核占用", "P-core use"), pct(p == nil ? nil : t?.pCpuPct)), ("GPU", pct(a.gpuPct)),
                 ("ANE", String(format: "%.0f mW", 1000 * a.aneModelW)),
-                (T("功耗", "Power"), a.share.map { String(format: "%.3f W", $0.totalW) } ?? "–"),
+                (engine.basicMode ? T("功耗（估算）", "Power (estimate)") : T("功耗", "Power"), a.share.map { String(format: "%.3f W", $0.totalW) } ?? "–"),
                 (T("累计能耗", "Energy"), engine.appEnergy[a.key.id].map(wh) ?? "–"),
                 ("IPC", n2(t?.ipc)), ("IPC P", n2(t?.ipcP)), ("IPC E", n2(t?.ipcE)),
                 (T("等效 GHz", "Effective GHz"), n2(p?.ghz)),
@@ -445,7 +452,11 @@ struct SplitNote: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let s = engine.split, s.rails > 0 {
+            if engine.basicMode {
+                Text(T("这颗芯片还没有芯片配置：“功耗”列是内核能耗模型的估算，没经过电源轨校准，通常偏高，只用来排先后，不能和工具栏上的整机实测相加对比。",
+                       "This chip has no chip profile yet: the Power column is the kernel energy model's estimate, not calibrated against power rails. It usually reads high; use it only to rank apps, not to add up against the measured whole-machine figure in the toolbar."))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if let s = engine.split, s.rails > 0 {
                 let other = max(0, s.rails - s.floorW - s.listedW)
                 let f = { (k: String) in String(format: "%.2f", s.floors[k] ?? 0) }
                 let total = engine.recentMean(30) { $0.total }.map { String(format: "%.2f W", $0) } ?? "–"

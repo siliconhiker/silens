@@ -167,10 +167,11 @@ final class Engine: ObservableObject {
 
     private func olderRows(now: Double) -> [PowerRow] {
         let firstRaw = rows.first?.start ?? now
-        guard now - window < firstRaw - 60, let profile else { return [] }
+        guard now - window < firstRaw - 60 else { return [] }
         if now - olderAt > 300 {
             olderAt = now
-            let ids = profile.blockIDs
+            // 基础模式没有各块，只拼整机、USB 这些不靠芯片配置的量
+            let ids = profile?.blockIDs ?? []
             let ms = recorder.minutes(from: Int((now - window) / 60), to: Int(firstRaw / 60))
             older = ms.keys.sorted().compactMap { ms[$0]?.asRow(minute: $0, blockIDs: ids) }
             olderMinutes = ms
