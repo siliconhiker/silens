@@ -249,7 +249,7 @@ case "sample":
             usb += USBOut.watts(); un += 1
         }
         let smc = sum.reduce(into: [String: Double]()) { $0[$1.key] = $1.value / cnt[$1.key]! }
-        guard let b = Breakdown.split(smc: smc, usb: usb / un, profile: profile) else { fail("没有整机或主电源轨的读数") }
+        guard let b = Breakdown.split(smc: smc, usb: usb / un, profile: profile, external: Battery.state().map { $0.source != .battery }) else { fail("没有整机或主电源轨的读数") }
         var out: [String: Any] = ["ts": Date().timeIntervalSince1970, "total": b.total, "main": b.main, "off": b.off, "usb": b.usb,
                                   "ac": b.ac, "rails_other": b.railsOther, "rest": b.rest, "bright": Brightness.get() ?? NSNull()]
         for (blk, w) in zip(profile.blocks, b.blocks) { out[blk.id] = w }
@@ -347,7 +347,7 @@ case "calibrate-screen":
             Brightness.set(level)
             Thread.sleep(forTimeInterval: 4)    // 换档后背光有一小段渐变，前 4 秒不要
             let smc = average(keys, seconds: hold - 4)
-            guard let b = Breakdown.split(smc: smc, usb: USBOut.watts(), profile: profile) else { fail("没有整机或主电源轨的读数") }
+            guard let b = Breakdown.split(smc: smc, usb: USBOut.watts(), profile: profile, external: Battery.state().map { $0.source != .battery }) else { fail("没有整机或主电源轨的读数") }
             if b.ac { fail("要用电池跑：接着电源时“其他”里多出输入端的转换损耗。") }
             if b.usb > 0 { fail("先拔掉 USB-C 口上的设备：向外供电的升压损耗会算进屏幕这一块。") }
             samples[level, default: []].append(b.off)

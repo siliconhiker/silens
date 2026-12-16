@@ -217,7 +217,14 @@ struct RailsView: View {
                 ForEach(values, id: \.0) { k, v in
                     HStack(spacing: 6) {
                         Text(k).fontWeight(.medium)
-                        Text(String(format: "%.3f W", v)).foregroundStyle(v >= 0.05 ? .primary : .secondary)
+                        if idleBatteryOffset(k) {
+                            // 接电源、电池不充不放时电池端读数只剩零点偏置（M5 上 0.6–1.3 W），显示成“—”，原值放在悬停里
+                            Text("—").foregroundStyle(.secondary)
+                                .help(T(String(format: "接电源、电池不充不放，电池实际没有放电。传感器此时读 %.3f W，是零点偏置", v),
+                                        String(format: "On AC with the battery idle, so it isn't actually discharging. The sensor reads %.3f W, which is its zero offset", v)))
+                        } else {
+                            Text(String(format: "%.3f W", v)).foregroundStyle(v >= 0.05 ? .primary : .secondary)
+                        }
                         if let (label, note) = describe(k) {
                             Text(label).foregroundStyle(.secondary)
                             Text(Image(systemName: "info.circle")).foregroundStyle(.tertiary).help(note)
@@ -238,6 +245,11 @@ struct RailsView: View {
         }
         .onAppear { read() }
         .onReceive(timer) { _ in read() }
+    }
+
+    /// 芯片配置里的电池端功率键，且此刻接着电源、不在充电
+    private func idleBatteryOffset(_ k: String) -> Bool {
+        !all && k == engine.profile?.keys.battery && engine.battery?.source == .ac
     }
 
     /// 每个键的短名和悬停说明：模块里的电源轨（几路合成一块的标“内存 1/3”）、芯片配置里标注过的键、

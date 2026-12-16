@@ -35,11 +35,13 @@ public struct Breakdown: Sendable, Equatable {
         return (boost * scale, ac * scale)
     }
 
-    public static func split(smc: [String: Double], usb usbOut: Double, profile: ChipProfile) -> Breakdown? {
+    /// external：电量计的 ExternalConnected（接着电源，含充电）。适配器输入读数偶尔短暂为 0 时靠它补判；不知道就传 nil。
+    /// 以前用“电池端功率键小于 0.5 W”补判，但 M5 的 PPBR 接电源时也有 0.6–1.3 W 零点偏置，永远判不出来，已去掉
+    public static func split(smc: [String: Double], usb usbOut: Double, profile: ChipProfile, external: Bool? = nil) -> Breakdown? {
         guard let main = smc[profile.keys.main],
               let total = profile.keys.total.lazy.compactMap({ smc[$0] }).first else { return nil }
         let acIn = profile.keys.acInput.flatMap { smc[$0] } ?? 0
-        let ac = acIn > 0.5 || (profile.keys.battery.flatMap { smc[$0] }.map { $0 < 0.5 } ?? false)
+        let ac = acIn > 0.5 || external == true
         let rails = smc.filter { profile.isRail($0.key) }
         // 外设从主轨之外取电，不扣掉就会算进“其他”。升压的损耗没有读数，还留在“其他”里
         let usb = min(usbOut, max(0, total - main))

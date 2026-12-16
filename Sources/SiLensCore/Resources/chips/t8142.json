@@ -178,16 +178,16 @@
       "noteEn": "Power coming in from the power adapter. Always 0 on battery; on AC it's about PSTR plus the power charging the battery"
     },
     "PPBR": {
-      "label": "电池放电",
-      "note": "电池放电功率。用电池时比库仑计实测轻载偏高约 11%，所以整机不用它；接电源、电池不充不放时它也不是 0（1 W 上下），含义没弄清",
-      "labelEn": "Battery discharge",
-      "noteEn": "Battery discharge power. On battery it reads about 11% high at light load compared with the coulomb counter, so the total doesn't use it; on AC with the battery idle it isn't 0 either (around 1 W), and what it means there is unclear"
+      "label": "电池端（有偏置）",
+      "note": "电池一侧的功率读数，带零点偏置，整机和接电源判断都不用它。2026-12-16 实测：接电源、电池不充不放（电量计电流 0 mA）时它仍读 1.2 W 左右，负载越大反而越小（适配器 31 W 时 0.65 W，适配器每多 1 W 少约 0.023 W），跟负载同步变化、没有延迟；用电池时轻载比库仑计高约 0.75 W（11%）。接电源且不充电时这一行显示“—”",
+      "labelEn": "Battery side (offset)",
+      "noteEn": "A battery-side power reading with a zero offset; not used for the total or for detecting AC. Measured 2026-12-16: on AC with the battery idle (0 mA from the fuel gauge) it still reads about 1.2 W, and it drops as load rises (0.65 W at 31 W adapter input, about 0.023 W less per extra adapter watt), moving with the load without delay. On battery it reads about 0.75 W (11%) above the coulomb counter at light load. Shown as “—” on AC while not charging"
     },
     "Pb0f": {
       "label": "电量计 V×I",
-      "note": "电池电量计读的电压 × 电流。用电池时比 PPBR 低约 0.3 W；接电源时不可用",
+      "note": "电池电量计读的电压 × 电流。和 PPBR 是同一路测量，始终比它低约 0.35 W，也带零点偏置：接电源、电池不充不放时仍读 0.3–0.9 W，不可用",
       "labelEn": "Fuel gauge V×I",
-      "noteEn": "Voltage × current read by the battery fuel gauge. About 0.3 W below PPBR on battery; not usable on AC"
+      "noteEn": "Voltage × current read by the battery fuel gauge. Same measurement as PPBR, always about 0.35 W below it, and offset the same way: still 0.3–0.9 W on AC with the battery idle, so not usable there"
     },
     "PMVC": {
       "label": "主电源轨",

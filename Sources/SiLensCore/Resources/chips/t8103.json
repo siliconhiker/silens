@@ -191,9 +191,9 @@
       "noteEn": "Power coming in from the power adapter. Always 0 on battery; above 0.5 W counts as on AC"
     },
     "PPBR": {
-      "label": "电池放电（有偏置）",
+      "label": "电池端（有偏置）",
       "note": "M1 上存在约 +1.8–2.5 W 零点偏置（用电池时比 PSTR 高约 1.9–2.3 W；接电源且电池电流 0 mA 时仍读约 2.5 W），不用于整机或接电源判断",
-      "labelEn": "Battery discharge (offset)",
+      "labelEn": "Battery side (offset)",
       "noteEn": "On M1 it has a zero offset of about +1.8–2.5 W (about 1.9–2.3 W above PSTR on battery; still about 2.5 W on AC with 0 mA battery current), so it isn't used for the total or for detecting AC"
     },
     "Pb0f": {

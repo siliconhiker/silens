@@ -26,7 +26,7 @@ SiLens 里和芯片有关的知识全部在一份 JSON 里（`Sources/SiLensCore
 | `keys.total` | 整机功率的键，按顺序取第一个读得到的 | 第 3 步 |
 | `keys.main` | 主电源轨的键 | 第 4 步 |
 | `keys.acInput` | 适配器输入功率的键，大于 0.5 W 当作接着电源。没有填 `null` | 插拔电源看哪个键从 0 变成整机那么大 |
-| `keys.battery` | 电池放电功率的键，小于 0.5 W 也当作接着电源。没有填 `null` | 同上，反过来 |
+| `keys.battery` | 电池端功率的键，只在电源轨列表里标注（接电源且不充电时显示“—”），不参与接电源判断（看电量计的 `ExternalConnected`）。M1、M5 上都有零点偏置。没有填 `null` | 同上，反过来 |
 | `railPattern` | 哪些键算一路电源轨，正则，整个键名匹配 | 第 2 步 |
 | `railExclude` | 名字符合上面的正则但不是电源轨的键 | 第 2 步 |
 | `blocks` | 已经对出归属的模块。每项有 `id`、`name`、`keys`（由哪几路轨供电，取和）、`group`（树里归到哪一组，可省）、`source`（`measured` 或 `inferred`）、`note`（证据，鼠标悬停时显示） | 第 5 步 |

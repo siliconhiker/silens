@@ -82,6 +82,19 @@ final class BreakdownTests: XCTestCase {
         XCTAssertEqual(b.blocks.reduce(0, +) + b.railsOther + b.rest + b.usb + b.off, b.total, accuracy: 1e-9)
     }
 
+    func testACFromExternalNotBatteryKey() throws {
+        // M5 接电源、电池不充不放时 PPBR 仍读约 1.2 W（零点偏置），适配器输入偶尔读到 0 时只能靠 ExternalConnected 补判
+        var s = smc
+        s["PDTR"] = 0; s["PPBR"] = 1.25
+        XCTAssertEqual(Breakdown.split(smc: s, usb: 0, profile: m5)?.ac, false)
+        XCTAssertEqual(Breakdown.split(smc: s, usb: 0, profile: m5, external: true)?.ac, true)
+        // 用电池时即使 PPBR 读得很小也不算接电源（以前 < 0.5 W 会误判）
+        s["PPBR"] = 0.3
+        XCTAssertEqual(Breakdown.split(smc: s, usb: 0, profile: m5, external: false)?.ac, false)
+        s["PDTR"] = 6.3
+        XCTAssertEqual(Breakdown.split(smc: s, usb: 0, profile: m5, external: false)?.ac, true)
+    }
+
     func testM1ACAndProfileFields() throws {
         // M1 只认 PSTR，不退回有零点偏置的 PPBR；只用 PDTR 判接电源
         var noPSTR = smcM1

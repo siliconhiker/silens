@@ -390,7 +390,7 @@ public final class Sampler: @unchecked Sendable {
         // 分解
         var b: Breakdown
         var usbLoss: Double?, acLoss: Double?, acIn: Double?
-        if let profile, let x = Breakdown.split(smc: smc, usb: usb, profile: profile) {
+        if let profile, let x = Breakdown.split(smc: smc, usb: usb, profile: profile, external: src != 0) {
             b = x
             acIn = profile.keys.acInput.flatMap { smc[$0] }
             let loss = Breakdown.lossEstimates(total: b.total, off: b.off, usb: b.usb, src: src, acIn: acIn, profile: profile)

@@ -154,7 +154,8 @@ public struct ChipProfile: Codable, Sendable {
         public var main: String
         /// 适配器输入功率，大于 0.5 W 当作接着电源。没有就填 null
         public var acInput: String?
-        /// 电池放电功率，小于 0.5 W 也当作接着电源。没有就填 null
+        /// 电池端功率键。只用来在电源轨列表里标注：接电源、电池不充不放时把它显示成“—”（M5 上这时仍读 0.6–1.3 W，是零点偏置）。
+        /// 不参与接电源判断，接没接电源看电量计的 ExternalConnected。没有就填 null
         public var battery: String?
     }
 
