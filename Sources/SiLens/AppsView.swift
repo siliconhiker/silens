@@ -61,7 +61,7 @@ struct AppsView: View {
     private func table(_ items: [AppItem]) -> some View {
         Table(items, children: \.children, selection: $selection, columnCustomization: $columns) {
             Group {
-                TableColumn("App") { (i: AppItem) in NameCell(item: i) }
+                TableColumn("App") { (i: AppItem) in NameCell(item: i, selected: i.id == selection) }
                     .width(min: 130, ideal: 160).customizationID("app").disabledCustomizationBehavior(.visibility)
                 TableColumn(T("判定", "Verdict")) { (i: AppItem) in VerdictCell(item: i) }
                     .width(min: 60, ideal: 72).customizationID("verdict")
@@ -164,12 +164,16 @@ struct NumCell: View {
 
 struct NameCell: View {
     let item: AppItem
+    /// 选中与否由表格传进来（不读环境，见 b6184b8 的崩溃）
+    var selected = false
 
     var body: some View {
         switch item.kind {
         case .app(let a):
             let info = AppInfo.info(key: a.key.id, fallbackName: GroupKeyer.displayName(key: a.key.id)?.text ?? a.name)
-            let color = a.klass == .system ? Theme.systemApp : a.dockApp ? Theme.visibleApp : Theme.backgroundApp
+            // 选中行的底色是深蓝（窗口在前台时），蓝字会看不清：选中时改用 .primary，表格会把它画成白字（窗口不在前台、底色变浅灰时画成黑字）
+            let color: AnyShapeStyle = selected ? AnyShapeStyle(.primary)
+                : AnyShapeStyle(a.klass == .system ? Theme.systemApp : a.dockApp ? Theme.visibleApp : Theme.backgroundApp)
             HStack(spacing: 6) {
                 if let icon = info.icon { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
                 else { Image(systemName: a.klass == .system ? "gearshape" : "terminal").foregroundStyle(.secondary).frame(width: 16) }
@@ -178,7 +182,9 @@ struct NameCell: View {
                     Text(T("\(n) 进程", "\(n) procs")).font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            .help([info.name, info.what?.text, info.path].compactMap { $0 }.joined(separator: "\n"))
+            .help(AppInfo.card(name: info.name, klass: a.klass == .system ? .system : a.dockApp ? .visible : .background,
+                               procName: nil, nproc: a.procs?.count ?? 1, what: info.what, category: info.category,
+                               vendor: info.vendor, bundleID: info.bundleID, path: info.path, source: info.source).text)
         case .sub(let a, let s):
             HStack(spacing: 4) {
                 Text(s.name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)

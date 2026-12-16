@@ -1,4 +1,5 @@
 import AppKit
+import CoreServices
 import Darwin
 import Foundation
 
@@ -13,7 +14,16 @@ public enum AppInfo {
         public var what: LocalizedText?
         public var icon: NSImage?
         public var path: String?
+        /// 下面几项只有悬停说明用：App Store 类别、版权方（App 自己写的，不翻译）、包标识、说明是从哪来的
+        public var category: LocalizedText?
+        public var vendor: String?
+        public var bundleID: String?
+        public var source: LocalizedText?
     }
+
+    static let srcBuiltin = L("内置说明", "Built-in description")
+    static let srcFolder = L("按所在目录判断", "Judged by its folder")
+    static let srcBundle = L("App 自己的包信息", "The app's own bundle info")
 
     static let system: [String: LocalizedText] = [
         "cfprefsd": L("偏好设置服务。所有 App 读写自己的设置（defaults / plist）都经过它，App 多的时候它会跟着忙", "Preferences service. Every app reads and writes its settings (defaults / plist) through it, so it gets busy when many apps are running"),
@@ -116,34 +126,104 @@ public enum AppInfo {
     public static func info(key: String, fallbackName: String) -> Info {
         let ck = key + (Lang.english ? "|en" : "")
         if let i = cache[ck] { return i }
-        var info = Info(name: fallbackName, what: nil, icon: nil, path: nil)
+        var info = Info(name: fallbackName, what: nil, icon: nil, path: nil, category: nil, vendor: nil, bundleID: nil, source: nil)
         if key == AppKey.windowServer.id {
             info.what = system["WindowServer"]
         } else if !key.hasPrefix("bin:") && !key.hasPrefix("sys:") {
             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: key) {
                 info.path = url.path
                 info.icon = NSWorkspace.shared.icon(forFile: url.path)
+                info.bundleID = key
                 if let b = Bundle(url: url) {
                     let n = (b.localizedInfoDictionary?["CFBundleDisplayName"] ?? b.infoDictionary?["CFBundleDisplayName"] ?? b.localizedInfoDictionary?["CFBundleName"]) as? String
                     if let n, !n.isEmpty { info.name = n }
+                    info.bundleID = b.bundleIdentifier ?? key
                 }
-                if url.path.hasPrefix("/System/") { info.what = system[(url.path as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "")] ?? L("macOS 自带的程序", "Program that comes with macOS") }
+                // 和看板 appinfo.py 的 mdls 读同一组 Spotlight 属性，只是不起子进程
+                let md = spotlight(url)
+                info.category = Self.category(name: md.category, type: md.categoryType)
+                info.vendor = md.copyright ?? (Bundle(url: url)?.infoDictionary?["NSHumanReadableCopyright"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                let base = (url.path as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "")
+                if let w = system[base] {
+                    info.what = w; info.source = srcBuiltin
+                } else if let h = dirHints.first(where: { url.path.hasPrefix($0.0) && $0.0 != "/Library/" }) {
+                    // .app 在 /Library/ 下多半就是普通第三方 App，“系统级目录的第三方组件”反而误导，交给下面按包信息说
+                    info.what = h.1; info.source = srcFolder
+                } else {
+                    info.what = info.category.map { L($0.zh + "类应用", $0.en + " app") } ?? L("应用程序", "Application")
+                    info.source = srcBundle
+                }
             } else {
                 // 系统的辅助程序常常是包 id 但不在“应用程序”里，按 id 的最后一段查说明表
                 let last = String(key.split(separator: ".").last ?? "")
                 info.what = system[key] ?? system[last]
+                if info.what != nil { info.source = srcBuiltin }
+                info.bundleID = key
             }
         } else {
             let exe = String(key.drop(while: { $0 != ":" }).dropFirst())
             info.what = system[exe]
+            if info.what != nil { info.source = srcBuiltin }
             if info.what == nil, let path = findPath(exe: exe) {
                 info.path = path
                 info.what = dirHints.first { path.hasPrefix($0.0) }?.1
+                if info.what != nil { info.source = srcFolder }
             }
         }
+        if key == AppKey.windowServer.id { info.source = srcBuiltin }
         cache[ck] = info
         return info
     }
+
+    /// 读 App 包的 Spotlight 属性（mdls 看到的那几项）。读不到（没建索引、索引关了）就都是 nil
+    nonisolated static func spotlight(_ url: URL) -> (category: String?, categoryType: String?, copyright: String?) {
+        guard let item = MDItemCreateWithURL(nil, url as CFURL) else { return (nil, nil, nil) }
+        let get = { (k: CFString) -> String? in
+            (MDItemCopyAttribute(item, k) as? String).flatMap { $0.isEmpty ? nil : $0 }
+        }
+        return (get("kMDItemAppStoreCategory" as CFString), get("kMDItemAppStoreCategoryType" as CFString), get(kMDItemCopyright))
+    }
+
+    /// 类别的中英两份。中文用 Spotlight 给的本地化名（系统语言是中文时就是“效率”这样的词）；
+    /// 英文按类别标识推（public.app-category.developer-tools → Developer tools），和看板一样，不随系统语言变
+    nonisolated static func category(name: String?, type: String?) -> LocalizedText? {
+        let en = type.map { $0.split(separator: ".").last.map(String.init) ?? $0 }
+            .map { $0.replacingOccurrences(of: "-", with: " ") }
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        switch (name, en) {
+        case let (n?, e?): return L(n, e)
+        case let (n?, nil): return L(n, n)
+        case let (nil, e?): return L(e, e)
+        default: return nil
+        }
+    }
+
+    /// 悬停说明的文字，和看板 index.html 的 showTip 同一套规则：
+    /// 第二行写它是哪一类（系统账户 / 用户可见 / 当前用户后台），不是系统账户且多于 1 个进程时注明合并显示；没有值的字段不写。
+    /// 位置里的家目录换成 ~，免得截图带出用户名
+    nonisolated public static func card(name: String, klass: Kind, procName: String?, nproc: Int,
+                                        what: LocalizedText?, category: LocalizedText?, vendor: String?, bundleID: String?,
+                                        path: String?, source: LocalizedText?, home: String = NSHomeDirectory()) -> LocalizedText {
+        func build(_ en: Bool) -> String {
+            let t = { (zh: String, e: String) in en ? e : zh }
+            var tp = klass == .system ? t("系统账户进程", "System account process")
+                : klass == .visible ? t("用户可见 App", "App you can see") : t("当前用户后台进程", "Background process of the current user")
+            if let p = procName, p != name { tp += t(" · 进程名 ", " · process name ") + p }
+            if klass != .system && nproc > 1 { tp += t(" · \(nproc) 个进程合并显示", " · \(nproc) processes shown together") }
+            var lines = [name, tp, "", what?.pick(english: en) ?? t("还没有查到说明", "No description found")]
+            let loc = path.map { !home.isEmpty && ($0 == home || $0.hasPrefix(home + "/")) ? "~" + $0.dropFirst(home.count) : $0 }
+            let rows: [(String, String?)] = [
+                (t("类别", "Category"), category?.pick(english: en)), (t("版权方", "Copyright"), vendor), (t("包标识", "Bundle ID"), bundleID),
+                (t("位置", "Location"), loc), (t("说明来源", "Description from"), source?.pick(english: en)),
+            ]
+            let kept = rows.compactMap { r in r.1.map { r.0 + t("：", ": ") + $0 } }
+            if !kept.isEmpty { lines.append(""); lines += kept }
+            return lines.joined(separator: "\n")
+        }
+        return LocalizedText(build(false), build(true))
+    }
+
+    public enum Kind: Sendable { case system, visible, background }
 
     /// 在当前进程里找一个可执行文件名对应的路径（进程已经退出就找不到）
     private static func findPath(exe: String) -> String? {

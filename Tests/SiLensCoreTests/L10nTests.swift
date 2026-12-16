@@ -17,6 +17,34 @@ final class L10nTests: XCTestCase {
         for (k, v) in AppInfo.dirHints { check(v, k) }
     }
 
+    /// 悬停说明：和看板 showTip 同一套规则。iTerm 这一例对照用户截图
+    func testAppCard() {
+        let cat = AppInfo.category(name: "效率", type: "public.app-category.productivity")
+        XCTAssertEqual(cat, L("效率", "Productivity"))
+        XCTAssertEqual(AppInfo.category(name: nil, type: "public.app-category.developer-tools"), L("Developer tools", "Developer tools"))
+        XCTAssertNil(AppInfo.category(name: nil, type: nil))
+
+        let c = AppInfo.card(name: "iTerm", klass: .visible, procName: nil, nproc: 4, what: L("效率类应用", "Productivity app"),
+                             category: cat, vendor: "GPL v2", bundleID: "com.googlecode.iterm2", path: "/Applications/iTerm.app",
+                             source: AppInfo.srcBundle, home: "/Users/someone")
+        XCTAssertEqual(c.zh, "iTerm\n用户可见 App · 4 个进程合并显示\n\n效率类应用\n\n类别：效率\n版权方：GPL v2\n包标识：com.googlecode.iterm2\n位置：/Applications/iTerm.app\n说明来源：App 自己的包信息")
+        XCTAssertTrue(c.en.contains("App you can see · 4 processes shown together"))
+        XCTAssertTrue(c.en.contains("Category: Productivity"))
+        XCTAssertFalse(han(c.en))
+
+        // 系统账户不写合并数；单进程不写；空字段整行不出；家目录换成 ~
+        let s = AppInfo.card(name: "launchd", klass: .system, procName: nil, nproc: 3, what: nil, category: nil, vendor: nil, bundleID: nil,
+                             path: nil, source: nil, home: "/Users/someone")
+        XCTAssertEqual(s.zh, "launchd\n系统账户进程\n\n还没有查到说明")
+        let b = AppInfo.card(name: "tool", klass: .background, procName: nil, nproc: 1, what: nil, category: nil, vendor: nil, bundleID: nil,
+                             path: "/Users/someone/bin/tool", source: nil, home: "/Users/someone")
+        XCTAssertEqual(b.zh, "tool\n当前用户后台进程\n\n还没有查到说明\n\n位置：~/bin/tool")
+        // 前缀相同但不是家目录的不换
+        let o = AppInfo.card(name: "x", klass: .background, procName: nil, nproc: 1, what: nil, category: nil, vendor: nil, bundleID: nil,
+                             path: "/Users/someone2/x", source: nil, home: "/Users/someone")
+        XCTAssertTrue(o.zh.hasSuffix("位置：/Users/someone2/x"))
+    }
+
     func testFindingsAllRules() {
         var x = FindingInputs()
         x.apps = [

@@ -55,6 +55,8 @@ struct RootView: View {
         let env = ProcessInfo.processInfo.environment
         guard let path = env["SILENS_SNAPSHOT"] else { return }
         let delay = Double(env["SILENS_SNAPSHOT_DELAY"] ?? "") ?? 50
+        // SILENS_SNAPSHOT_DARK=1：用深色外观拍；SILENS_SNAPSHOT_ACTIVATE=1：拍前把窗口提到前台（选中行只有窗口在前台时才是深蓝底）
+        if env["SILENS_SNAPSHOT_DARK"] != nil { NSApp.appearance = NSAppearance(named: .darkAqua) }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             engine.refresh(force: true)
             // SILENS_SNAPSHOT_SIZE=宽x高：先把窗口改成这个大小，好拍到要往下滚才看得见的部分
@@ -71,6 +73,15 @@ struct RootView: View {
                         sv.contentView.scroll(to: NSPoint(x: 0, y: doc.isFlipped ? y : doc.frame.height - sv.contentView.bounds.height - y))
                         sv.reflectScrolledClipView(sv.contentView)
                     }
+                }
+            }
+            if env["SILENS_SNAPSHOT_ACTIVATE"] != nil {
+                NSApp.activate(ignoringOtherApps: true)
+                if let w = NSApp.windows.first(where: { $0.canBecomeMain }) {
+                    w.makeKeyAndOrderFront(nil)
+                    // 像用户点过一样让表格拿到焦点，选中行才是强调色
+                    func table(_ v: NSView) -> NSTableView? { (v as? NSTableView) ?? v.subviews.lazy.compactMap(table).first }
+                    if let c = w.contentView, let t = table(c) { w.makeFirstResponder(t) }
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
