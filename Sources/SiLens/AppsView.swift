@@ -75,7 +75,7 @@ struct AppsView: View {
                     .width(min: 50, ideal: 60).customizationID("ane").defaultVisibility(.hidden)
             }
             Group {
-                TableColumn(T("功耗", "Power")) { (i: AppItem) in PowerCell(item: i) }
+                TableColumn(T("功耗", "Power")) { (i: AppItem) in PowerCell(item: i, basicMode: engine.basicMode, total: engine.recentMean(30) { $0.total } ?? 0) }
                     .width(min: 72, ideal: 88).customizationID("power")
                 TableColumn(T("累计能耗", "Energy")) { (i: AppItem) in NumCell(text: i.app.flatMap { a in engine.appEnergy[a.key.id].map(wh) }) }
                     .width(min: 60, ideal: 70).customizationID("energy").defaultVisibility(.hidden)
@@ -272,14 +272,17 @@ struct SparkCell: View {
     }
 }
 
+/// 表格的格子不用 @EnvironmentObject：macOS 的 Table 有时在环境还没传下来时就先画格子，读环境对象会直接崩溃。要用的值由外面传进来
 struct PowerCell: View {
-    @EnvironmentObject var engine: Engine
     let item: AppItem
+    let basicMode: Bool
+    /// 最近 30 秒的整机功率，W
+    let total: Double
 
     var body: some View {
         switch item.kind {
         case .app(let a):
-            if let s = a.share, engine.basicMode {
+            if let s = a.share, basicMode {
                 // 基础模式：没有电源轨可校准，这是内核模型自己的数（M5 上约为实测的 1.6 倍），只用来排先后，不和整机实测比
                 Text(s.totalW >= 0.995 ? String(format: "%.2f W", s.totalW) : String(format: "%.0f mW", 1000 * s.totalW)).monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -287,7 +290,6 @@ struct PowerCell: View {
                     .help(T(String(format: "估算：内核能耗模型给它记的 CPU %.3f W、GPU %.3f W，没经过电源轨校准（这颗芯片还没有芯片配置），只用来排先后", s.cpuW + s.aneW, s.gpuW),
                             String(format: "Estimate: the kernel's energy model gives it CPU %.3f W and GPU %.3f W, not calibrated against power rails (this chip has no profile yet); use it only to rank apps", s.cpuW + s.aneW, s.gpuW)))
             } else if let s = a.share {
-                let total = engine.recentMean(30) { $0.total } ?? 0
                 HStack(spacing: 4) {
                     Text(s.totalW >= 0.995 ? String(format: "%.2f W", s.totalW) : String(format: "%.0f mW", 1000 * s.totalW)).monospacedDigit()
                     if total > 0 { Text(String(format: "%.0f%%", 100 * s.totalW / total)).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
