@@ -205,11 +205,14 @@ struct CoreBars: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 3) {
-            ForEach(cores) { c in bar(c.load, c.p ? Theme.pCore : Theme.eCore, "\(c.p ? "P" : "E")\(c.id)", tip: "CPU \(c.id): \(Int((100 * c.load).rounded()))%") }
+            // 第一个周期（约 30 秒）还没有占用时先按核的类型画空柱子，免得 GPU、ANE 两根撑满整行
+            let shown = cores.isEmpty ? CPUTopology.kinds.keys.sorted().map { LiveSystem.Core(id: $0, p: CPUTopology.kinds[$0] == .p, load: 0) } : cores
+            ForEach(shown) { c in bar(c.load, c.p ? Theme.pCore : Theme.eCore, "\(c.p ? "P" : "E")\(c.id)", tip: "CPU \(c.id): \(Int((100 * c.load).rounded()))%") }
             Spacer().frame(width: 6)
             bar(gpu ?? 0, Theme.gpu, "GPU", tip: T("GPU 使用率（按最高频率折算）: ", "GPU load (at full clock): ") + (gpu.map { "\(Int((100 * $0).rounded()))%" } ?? T("没有读数", "no reading")))
             bar(ane ?? 0, Theme.ane, "ANE", tip: T("ANE 功率占满载（模型）: ", "ANE power vs. full load (model): ") + (ane.map { "\(Int((100 * $0).rounded()))%" } ?? T("没有读数", "no reading")))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 64)
     }
 
@@ -223,7 +226,7 @@ struct CoreBars: View {
             }
             Text(label).font(.system(size: 8.5)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
         }
-        .frame(minWidth: 12, maxWidth: 22)
+        .frame(minWidth: 12, maxWidth: .infinity)     // 柱子随卡片宽度拉伸，所有柱子一样宽
         .help(tip)
         .animation(.easeOut(duration: 0.3), value: v)
     }

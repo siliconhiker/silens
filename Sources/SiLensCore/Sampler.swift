@@ -58,6 +58,7 @@ public struct LiveSystem: Sendable {
         public var p: Bool
         /// 0–1
         public var load: Double
+        public init(id: Int, p: Bool, load: Double) { self.id = id; self.p = p; self.load = load }
     }
     public var ts: Double, dt: Double
     /// 按逻辑核编号排；P / E 来自 IORegistry 的 cluster-type
