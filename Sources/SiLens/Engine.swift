@@ -385,7 +385,7 @@ func sourceLabel(_ s: String) -> String {
     default: s
     }
 }
-func srcLabel(_ src: Int) -> String { [T("用电池", "On battery"), T("接电源、不在充电", "On AC, not charging"), T("正在充电", "Charging")][max(0, min(2, src))] }
+func srcLabel(_ src: Int) -> String { [T("用电池", "On battery"), T("接电源，但不再充电", "On AC, battery not charging"), T("正在充电", "Charging")][max(0, min(2, src))] }
 
 private let hmFormatter: DateFormatter = {
     let f = DateFormatter()

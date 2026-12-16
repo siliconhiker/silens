@@ -113,7 +113,9 @@ func windowLabel(_ s: Double) -> String {
 struct NowWatts: View {
     @ObservedObject var state: MenuState
     var body: some View {
+        // 宽度按“88.8 W”留足：工具栏项的宽度在第一次布局时定下，读数从一位数变两位数时不会跟着变宽，会压到旁边的时间窗上
         Text(state.title).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+            .lineLimit(1).frame(minWidth: 62, alignment: .trailing).fixedSize()
             .help(T("整机功率，最近几秒的读数", "Whole-machine power, last few seconds"))
     }
 }
