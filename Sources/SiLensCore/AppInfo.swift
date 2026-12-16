@@ -21,9 +21,9 @@ public enum AppInfo {
         public var source: LocalizedText?
     }
 
-    static let srcBuiltin = L("内置说明", "Built-in description")
-    static let srcFolder = L("按所在目录判断", "Judged by its folder")
-    static let srcBundle = L("App 自己的包信息", "The app's own bundle info")
+    nonisolated static let srcBuiltin = L("内置说明", "Built-in description")
+    nonisolated static let srcFolder = L("按所在目录判断", "Judged by its folder")
+    nonisolated static let srcBundle = L("App 自己的包信息", "The app's own bundle info")
 
     static let system: [String: LocalizedText] = [
         "cfprefsd": L("偏好设置服务。所有 App 读写自己的设置（defaults / plist）都经过它，App 多的时候它会跟着忙", "Preferences service. Every app reads and writes its settings (defaults / plist) through it, so it gets busy when many apps are running"),
@@ -124,7 +124,8 @@ public enum AppInfo {
 
     /// key 是 AppKey.id，fallbackName 是记录里存的显示名
     public static func info(key: String, fallbackName: String) -> Info {
-        let ck = key + (Lang.english ? "|en" : "")
+        // 文字字段都是 LocalizedText，切语言不用重查
+        let ck = key
         if let i = cache[ck] { return i }
         var info = Info(name: fallbackName, what: nil, icon: nil, path: nil, category: nil, vendor: nil, bundleID: nil, source: nil)
         if key == AppKey.windowServer.id {
@@ -134,7 +135,8 @@ public enum AppInfo {
                 info.path = url.path
                 info.icon = NSWorkspace.shared.icon(forFile: url.path)
                 info.bundleID = key
-                if let b = Bundle(url: url) {
+                let bundle = Bundle(url: url)
+                if let b = bundle {
                     let n = (b.localizedInfoDictionary?["CFBundleDisplayName"] ?? b.infoDictionary?["CFBundleDisplayName"] ?? b.localizedInfoDictionary?["CFBundleName"]) as? String
                     if let n, !n.isEmpty { info.name = n }
                     info.bundleID = b.bundleIdentifier ?? key
@@ -142,7 +144,7 @@ public enum AppInfo {
                 // 和看板 appinfo.py 的 mdls 读同一组 Spotlight 属性，只是不起子进程
                 let md = spotlight(url)
                 info.category = Self.category(name: md.category, type: md.categoryType)
-                info.vendor = md.copyright ?? (Bundle(url: url)?.infoDictionary?["NSHumanReadableCopyright"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                info.vendor = md.copyright ?? (bundle?.infoDictionary?["NSHumanReadableCopyright"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                 let base = (url.path as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "")
                 if let w = system[base] {
                     info.what = w; info.source = srcBuiltin
@@ -158,7 +160,7 @@ public enum AppInfo {
                 let last = String(key.split(separator: ".").last ?? "")
                 info.what = system[key] ?? system[last]
                 if info.what != nil { info.source = srcBuiltin }
-                info.bundleID = key
+                if !key.hasPrefix("cid:") { info.bundleID = key }  // cid:<n> 是认不出的应用组临时行，不是包标识
             }
         } else {
             let exe = String(key.drop(while: { $0 != ":" }).dropFirst())
