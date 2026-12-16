@@ -44,7 +44,12 @@ final class BreakdownTests: XCTestCase {
         XCTAssertNil(Breakdown.split(smc: ["PSTR": 5], usb: 0, profile: m5))
         var s = smc
         s["PSTR"] = nil
-        XCTAssertEqual(Breakdown.split(smc: s, usb: 0, profile: m5)?.total, 6.026)
+        // M5 只认 PSTR，不退回带零点偏置的 PPBR
+        XCTAssertNil(Breakdown.split(smc: s, usb: 0, profile: m5))
+        // keys.total 写了多个键时按顺序取第一个读得到的
+        var p = m5
+        p.keys.total = ["PSTR", "PPBR"]
+        XCTAssertEqual(Breakdown.split(smc: s, usb: 0, profile: p)?.total, 6.026)
     }
 
     func testLossEstimates() {

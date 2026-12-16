@@ -10,8 +10,7 @@
   ],
   "keys": {
     "total": [
-      "PSTR",
-      "PPBR"
+      "PSTR"
     ],
     "main": "PMVC",
     "acInput": "PDTR",
