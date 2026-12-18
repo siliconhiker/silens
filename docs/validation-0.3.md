@@ -1,86 +1,78 @@
-# 0.3 验证记录
+# v0.3 Validation Notes
 
-## 第 5 步：采样接入后和看板对数（2026-12-15，MacBook Air M5，macOS 27）
+English | [中文](zh-CN/validation-0.3.md)
 
-做法：`siprobe live` 跑和 App 一样的采样器，同时每 5 秒读看板 `/api/snapshot`，两边各自按每份的 `dt` 加权求 10 分钟平均，按应用组 id（cid）对齐。底数用 `SILENS_FLOORS` 固定成看板当时的值（看板来自 7 天日志，SiLens 刚启动只有默认值），所以差别只剩算法。脚本放在仓库外。
+## Step 5: Side-by-Side Parity Against Reference Dashboard (2026-12-15, MacBook Air M5, macOS 27)
 
-### 空闲（屏幕亮着，日常后台）
+Method: ran `siprobe live` (the same sampler as the app) alongside polling the reference dashboard's `/api/snapshot` every 5 seconds. Both sides computed `dt`-weighted 10-minute averages aligned by resource coalition ID (`cid`). Idle floors were pinned via `SILENS_FLOORS` to match the dashboard's 7-day learned floors so any remaining delta isolated the attribution algorithm.
 
-| 量 | SiLens | 看板 | 差 |
+### Idle (Display On, Everyday Background)
+
+| Metric | SiLens | Dashboard | Delta |
 | --- | --- | --- | --- |
-| 四路实测 | 0.630 W | 0.616 W | +0.014 |
-| 底数 | 0.122 | 0.122 | 0 |
-| 表里列出的 | 0.359 | 0.349 | +0.011 |
-| 未列出（AppPower 分不下去的） | 0.149 | 0.146 | +0.003 |
-| k / k_gpu | 0.594 / 0.489 | 0.578 / 0.492 | |
+| 4 measured rails | 0.630 W | 0.616 W | +0.014 |
+| Idle floors | 0.122 | 0.122 | 0 |
+| Listed coalitions | 0.359 | 0.349 | +0.011 |
+| Unlisted (kernel / unattributed) | 0.149 | 0.146 | +0.003 |
+| `k` / `k_gpu` | 0.594 / 0.489 | 0.578 / 0.492 | |
 
-功耗最高的 15 个组全部在 ±10% 或 ±20 mW 以内（最大 13.3%，2.4 mW 对 2.7 mW，落在 20 mW 内）。护栏都没触发。
+All top 15 coalitions agreed within ±10% or ±20 mW (largest relative diff 13.3%, 2.4 mW vs. 2.7 mW, well within 20 mW). No guardrails triggered.
 
-### 稳态负载（一个 `yes` 占满一个 P 核，10 分钟）
+### Steady Load (One `yes` Pinning One P Core, 10 Minutes)
 
-| 量 | SiLens | 看板 | 差 |
+| Metric | SiLens | Dashboard | Delta |
 | --- | --- | --- | --- |
-| 四路实测 | 8.187 W | 8.213 W | −0.026 |
-| 表里列出的 | 7.159 | 7.184 | −0.024 |
-| 未列出 | 0.906 | 0.908 | −0.002 |
-| k / k_gpu | 0.994 / 0.331 | 0.994 / 0.328 | |
+| 4 measured rails | 8.187 W | 8.213 W | −0.026 |
+| Listed coalitions | 7.159 | 7.184 | −0.024 |
+| Unlisted | 0.906 | 0.908 | −0.002 |
+| `k` / `k_gpu` | 0.994 / 0.331 | 0.994 / 0.328 | |
 
-负载所在的组 6.0005 W 对 5.9988 W（0.03%）。前 15 组全部在 ±10% 或 ±20 mW 以内。四路实测的 0.026 W 差来自两边 SMC 采样时刻不同。
+The loaded coalition measured 6.0005 W vs. 5.9988 W (0.03%). All top 15 coalitions agreed within ±10% or ±20 mW. The 0.026 W difference in measured rails reflects slightly offset SMC read timestamps.
 
-### 风险 R2：关掉 CLPC（走护栏 1）对比
+### Risk R2: CLPC Disabled (Guardrail 1 Fallback) Comparison
 
-两个采样器同时跑 6 分钟（31 个周期），一个用 CLPC，一个 `SILENS_NO_CLPC=1`，底数相同，空闲。
+Two samplers ran concurrently for 6 minutes (31 cycles) at idle with identical floors — one with CLPC enabled, one with `SILENS_NO_CLPC=1`:
 
-| 量 | 有 CLPC | 无 CLPC |
+| Metric | With CLPC | Without CLPC |
 | --- | --- | --- |
-| 表里列出的 | 0.271 W | 0.361 W |
-| 未列出 | 0.094 W | 0.005 W |
-| k | 0.557 | 0.760 |
+| Listed coalitions | 0.271 W | 0.361 W |
+| Unlisted | 0.094 W | 0.005 W |
+| `k` | 0.557 | 0.760 |
 
-没有 CLPC 时，按簇扣留只扣下了不属于任何应用组的忙碌时间那份，内核和中断那部分仍按比例分给了 App，空闲时各 App 比有 CLPC 时多约 35%（Chrome 84.8 → 109 mW）。负载大时两种分母接近（k 都接近 1）。升到下一个系统大版本、CLPC 通道号对不上时就会是右边这一列；到时候在新系统上重新找通道号。
+Without CLPC, per-cluster withholding only deducts busy time outside any coalition; kernel and interrupt energy is still proportionally distributed onto apps, making idle per-app estimates ~35% higher (e.g. Chrome 84.8 → 109 mW). Under heavy load both denominators converge (`k ≈ 1`). When a future major macOS release changes CLPC channel IDs, behavior matches the right column until the new channel IDs are mapped.
 
-### 存储升级
+### Storage Migration (0.2 → 0.3)
 
-在真实 0.2 数据目录的副本上跑 `SILENS_DATA_DIR=<副本> siprobe live 3`：`user_version` 0 → 1；`app_hours` 从 3771 行清空后按新口径（mode 2）重新写入；`hour_blocks` 里的 `sys`、`idle` 删掉，其余各块的历史保留；旧的 `raw-*.jsonl` 删掉，新写出 `raw-`、`pts-` 两种分片；分钟表 4 行、醒着 179.6 秒；系统账户的组 `apps.is_sys = 1`。单测覆盖了迁移、全新库、增量合并、跨分钟拆分。
+Tested on a copy of a live 0.2 data directory via `SILENS_DATA_DIR=<copy> siprobe live 3`: `user_version` migrated 0 → 1; `app_hours` cleared 3,771 legacy rows and began writing `mode = 2`; `sys` and `idle` rows removed from `hour_blocks` while all other block histories remained intact; legacy `raw-*.jsonl` files removed and new `raw-` and `pts-` shards written; minute table recorded 4 rows / 179.6 awake seconds; system-account coalitions marked `apps.is_sys = 1`. Unit tests cover migration, fresh DB initialization, incremental merges, and cross-minute splitting.
 
-### Overview 和散热与降频的界面（第 8、9 步）
+### Overview & Heat/Throttling UI (Steps 8 & 9)
 
-用真实数据目录的副本跑调试版，`SILENS_SNAPSHOT` 把窗口画成图片，中英文各看一遍。实际看到过的只有这一种情况：接着电源、不在充电、热压力 Nominal、没有被限速、没插 USB-C 设备、数据只有几分钟。
+Rendered debug builds against a copy of real data using `SILENS_SNAPSHOT` in both English and Chinese. Conditions visually inspected at the time: AC power (not charging), Nominal thermal pressure, unclamped clocks, no USB-C devices, and several minutes of data.
 
-没在界面上看到过、只有单测或者代码路径覆盖的：
-- 用电池时的续航和结论行里的“还能用多久”（`OverviewTests.testHeadlineOrder` 覆盖了句子，界面没看过）；
-- 热压力离开 Nominal 时的底色、色带和结论行（`ThermalSeriesTests` 覆盖了格子和等级统计）；
-- “整机性能被限制”的横幅和结论行（`Thermal.clamp` 有单测，横幅没看过）；
-- 功率拆解的“外部”一列（USB-C 对外供电、充电时的输入损耗）；
-- 7 天时间窗：分钟表转成样本的路径有单测，界面在这份副本上只有几分钟数据，长时间窗下的计算开销还没量过。
+Paths covered by unit tests / code review only at v0.3 release:
+- Battery runtime and "lasts about …" headline (`OverviewTests.testHeadlineOrder`);
+- Non-Nominal thermal pressure shading, bands, and headline (`ThermalSeriesTests`);
+- Clamped performance banner and headline (`Thermal.clamp` tests);
+- "External" power segment column (USB-C power out, AC charging input loss);
+- 7-day window performance on long-term minute tables (conversion path covered by unit tests).
 
-## 各 App 表格（第 10 步）
+## Apps Table Parity (Step 10)
 
-和正在跑的看板同时取一份（两边周期不完全对齐，差几秒），按应用组逐行比：
+Captured simultaneously alongside the running dashboard (cycles offset by a few seconds) and compared row by row by coalition:
 
-| 应用组 | CPU 看板 / SiLens | IPC | 内存 MB | 功耗 W | 判定 |
+| Coalition | CPU (Dashboard / SiLens) | IPC | Memory (MB) | Power (W) | Verdict |
 |---|---|---|---|---|---|
-| 浏览器 | 59.6 / 60.5 | 2.25 / 2.40 | 3943 / 4116 | 1.116 / 1.155 | 轻载 / 轻载 |
-| WindowServer（系统） | 30.1 / 26.4 | 1.00 / 1.03 | 1047 / 1047 | 0.072 / 0.054 | 轻载 / 轻载 |
-| launchd（系统） | 12.7 / 12.7 | 0.92 / 0.96 | 165 / 165 | 0.024 / 0.025 | 轻载 / 轻载 |
-| 桌面聊天 App A | 7.4 / 7.1 | 2.21 / 2.37 | 3545 / 3561 | 0.073 / 0.065 | 轻载 / 轻载 |
-| 笔记 App | 4.8 / 4.8 | 1.66 / 1.67 | 2290 / 2290 | 0.022 / 0.021 | 轻载 / 轻载 |
-| 聊天 App B | 4.7 / 4.9 | 2.07 / 2.13 | 2931 / 2931 | 0.008 / 0.007 | 轻载 / 轻载 |
-| coreaudiod（系统） | 3.4 / 3.4 | 1.64 / 1.79 | 51 / 51 | 0.005 / 0.004 | 轻载 / 轻载 |
-| 编辑器 | 2.2 / 2.2 | 1.31 / 1.33 | 1743 / 1743 | 0.008 / 0.008 | 轻载 / 轻载 |
+| Browser | 59.6 / 60.5 | 2.25 / 2.40 | 3943 / 4116 | 1.116 / 1.155 | Light load / Light load |
+| WindowServer (system) | 30.1 / 26.4 | 1.00 / 1.03 | 1047 / 1047 | 0.072 / 0.054 | Light load / Light load |
+| launchd (system) | 12.7 / 12.7 | 0.92 / 0.96 | 165 / 165 | 0.024 / 0.025 | Light load / Light load |
+| Desktop Chat App A | 7.4 / 7.1 | 2.21 / 2.37 | 3545 / 3561 | 0.073 / 0.065 | Light load / Light load |
+| Notes App | 4.8 / 4.8 | 1.66 / 1.67 | 2290 / 2290 | 0.022 / 0.021 | Light load / Light load |
+| Chat App B | 4.7 / 4.9 | 2.07 / 2.13 | 2931 / 2931 | 0.008 / 0.007 | Light load / Light load |
+| coreaudiod (system) | 3.4 / 3.4 | 1.64 / 1.79 | 51 / 51 | 0.005 / 0.004 | Light load / Light load |
+| Editor | 2.2 / 2.2 | 1.31 / 1.33 | 1743 / 1743 | 0.008 / 0.008 | Light load / Light load |
 
-差别都在两边采样时刻不同的范围内；只有 CPU 在 1–3% 附近的几行判定会在“空闲 / 轻载”之间跳（阈值附近）。
-空闲唤醒按应用组记，一个周期和下一个周期能差十几倍（一个音乐 App 415 → 18 次/秒），比的时候要对齐周期。
+All differences fall within sampling-offset variance; rows near 1–3% CPU occasionally toggle between *Idle* and *Light load* at the threshold. Idle wakeups per coalition can swing >10× between adjacent cycles (e.g. a music app 415 → 18 wakes/s) and require aligned windows when comparing.
 
-界面上看到过的：中英文、按 CPU 排序、选中系统账户的一行看检查条。只单元测试覆盖、没在界面上看到的：
-展开子进程、“其余 N 类低活跃子进程”折叠行、换排序指标、组里有读不到进程时取大值、降频提示条。
+Self-overhead: full per-process `rusage` sampling increased `siprobe bench` "per-process CPU" from ~1.7 ms to ~5.2 ms per 30 s cycle (< 0.02% of one core).
 
-第二次对照（窗口 960×680、只看两边路径是否一致）：组里有读不到 rusage 的当前用户应用组（登录窗口、一个 VPN 客户端、login）两边都走“取大值”；
-系统账户的组两边都只用应用组账。看板自己的 python 进程在看板那边没有逐进程读数（它不统计自己），所以那一行两边的排队、判定会不同，不是 SiLens 的问题。
-
-自身开销：逐进程采样现在要给每个进程都读全 rusage 字段并留下来算内存，`siprobe bench` 里“各进程 CPU”从约 1.7 ms 涨到约 5.2 ms 一次，
-每 30 秒一次，合下来不到 0.02% 的一个核。
-
-小窗口（960×680）下 7 列都放得下；选中一行时检查条和说明在表下一个最高 260 pt 的滚动区里，不会把页面撑高。基础模式（没有芯片配置）下表格照样有数，只是没有分摊说明。
-
-整个 App 的开销：release 构建，窗口开着停在 Overview，启动 1 分钟后量 5 分钟，CPU 1.83 秒 / 300 秒 = 0.61% 个核，常驻内存约 120 MB。
+Whole-app overhead (release build, window open on Overview, measured for 5 minutes starting 1 minute after launch): **1.83 s / 300 s = 0.61% of one CPU core**, resident memory **~120 MB**.

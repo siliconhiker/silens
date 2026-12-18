@@ -1,251 +1,55 @@
-# SiLens（硅鉴）
+# SiLens
 
-一个常驻菜单栏、很少需要打开的 macOS App：在后台安静地记录 Apple Silicon 笔记本的功耗，找出**你察觉不到、却一直在耗电的东西**，告诉你它耗了多少、怎么处理、能多用多久。
+English | [中文](README.zh-CN.md)
 
-- 跑任务时功耗高是正常的，SiLens 不管这个。它看的是用电池时那些在后台、锁屏后、合盖后还在耗电的东西：没在用却一直占 GPU 的 App、亮着屏却没人用的时间、偏高的亮度、USB 设备取电、合盖后掉电过快。
-- 想看此刻的情况也行（0.3 起）：Overview 一句话说清整机多少瓦、谁在耗电、还能用多久；“功耗、散热与降频”看分解、温度和降频；“各 App”看每个 App 的 CPU、GPU、功耗、内存和判定（计算密集、轻载、在等内存……）。
-- 自己要轻：不需要 root，不装任何依赖，不开子进程。开销见“精度和已知的局限”。
-- 界面有中文和英文，在窗口左下角切换。
-- 数据只存在本机，不联网。
-- 首版支持 **Apple M5**（`t8142`，在 MacBook Air `Mac17,3` 上逐项核对过）和 **Apple M1**（`t8103`，在 MacBook Air `MacBookAir10,1` 上逐项核对过；0.3 新加的实时页、CLPC 通道和温度只在 M5 上核对过，M1 上还没跑）。别的芯片进“基础模式”，能看整机功耗、按内核估算的排行和睡眠耗电；欢迎有机器的人帮忙适配，见 [docs/adapting-a-chip.md](docs/adapting-a-chip.md)，也可以直接把 [docs/agent-prompt-adapt-chip.md](docs/agent-prompt-adapt-chip.md) 交给你的编程 Agent。
+A lightweight macOS menu bar app for Apple Silicon that quietly records hardware power rails and per-app energy in the background — surfacing **invisible battery drain** you don't notice, how much it costs, what to do, and how much battery life you can reclaim.
 
-![分解树](docs/tree.jpg)
+- **Find invisible battery drain**: Focuses on battery-only power waste in the background, when locked, or with the lid closed — idle apps holding the GPU, unattended screen-on time, high brightness, USB-C bus-powered devices, and excessive sleep drain.
+- **Live diagnostics (v0.3+)**: One-line **Overview** summary (watts, top offender, battery life, thermal risk), **Power & Heat** rail breakdown tree + stacked chart + thermal throttling, and per-**Apps** CPU, GPU, power, memory, and workload verdicts.
+- **Zero root, zero dependencies, 100% local**: Reads `AppleSMC` and kernel coalition accounting under normal user privileges, stores data locally only, never phones home, and never kills processes or alters system settings.
+- **Bilingual UI**: Switch between English, Chinese, and System default in the bottom-left sidebar.
 
-## 下载
+![Overview](docs/images/overview.png)
 
-到 [Releases](https://github.com/siliconhiker/silens/releases/latest) 下载 `SiLens-<版本>.dmg`。需要 macOS 14 以上、Apple Silicon。
+![Power & Heat](docs/images/power-heat.png)
 
-## 安装
+## Supported Chips
 
-1. 打开 `SiLens-<版本>.dmg`，把 SiLens 拖进“应用程序”。
-2. 第一次打开会被系统拦下，因为这个 App 用的是临时签名（ad-hoc），没有经过苹果公证。两种办法任选：
-   - 到“系统设置 → 隐私与安全性”，页面下方会出现 SiLens 被阻止的提示，点“仍要打开”。
-   - 或者在终端里去掉下载时系统打上的隔离标记，然后正常打开：
+| Chip | Status | Notes |
+|---|---|---|
+| **Apple M5** (`t8142`) | Full support | Verified on MacBook Air (`Mac17,3`), including v0.3 live views, CLPC channels, and temperatures |
+| **Apple M1** (`t8103`) | Full support | Power rails verified on MacBook Air (`MacBookAir10,1`); v0.3 live views, CLPC channels, and temperatures not yet verified on M1 |
+| **Other Apple Silicon** | Basic mode | Whole-machine power, kernel-estimated app ranking, and sleep drain. Contributions welcome — see [Adapting a New Chip](docs/adapting-a-chip.md) or hand [Agent Prompt](docs/agent-prompt-adapt-chip.md) to your coding agent |
+
+## Download & Install
+
+Requires **macOS 14+** on **Apple Silicon**.
+
+1. Download `SiLens-<version>.dmg` from [Releases](https://github.com/siliconhiker/silens/releases/latest) and drag **SiLens** into **Applications**.
+2. On first launch, macOS will block the app because it is ad-hoc signed (not notarized). Use either option:
+   - Open **System Settings → Privacy & Security** and click **Open Anyway** next to the SiLens notice.
+   - Or remove the quarantine attribute in Terminal and open normally:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/SiLens.app
 ```
 
-在 macOS 27.2 上试过：带隔离标记的 App 第一次打开时系统弹出一个对话框，App 不启动；执行上面这条命令后能正常启动。“系统设置”里那条路是 macOS 15 起的通行做法，没有在 27 上点过。自己从源码构建出来的 App 没有隔离标记，不会被拦。
+Closing the window keeps SiLens recording in the menu bar (showing current whole-machine watts). Click the menu bar item to reopen the window or quit.
 
-关掉窗口后 App 留在菜单栏里继续记录（菜单栏上显示当前整机功率），从菜单栏图标可以重新打开窗口或退出。
+> **Upgrading from 0.2**: v0.3 uses a new per-app attribution algorithm and clears old per-app history on first launch while preserving whole-machine history, sleep logs, and ignore lists.
 
-## 界面怎么看
+## Documentation
 
-窗口左边是侧栏，分三组：
-
-- **实时**：Overview、功耗散热与降频、各 App。看此刻在发生什么。
-- **长期**：耗电诊断、耗电排行。看过去几小时到几十天里有什么值得处理的。
-- **高级**：电源轨读数。适配芯片、核对读数时用。
-
-工具栏右边是当前整机功率；需要时间段的页（功耗散热与降频、各 App、耗电诊断）在工具栏上有 15 分钟到 7 天的时间窗。
-
-### 实时
-
-- **Overview**：最上面一句结论，比如“整机 5.2 W，没有哪个 App 特别耗电。接着电源。”，发热到了会降频的程度、照这样电池还能用多久也写在这句里。下面三张卡片：每个核的占用和 GPU、ANE；整机功率、温度、电池和续航；内存压力、带宽、磁盘和网络。最下面把整机功率拆成“底数（关不掉的，含屏幕）/ 随负载 / 外部（USB-C 对外供电、电源输入损耗）”三段。
-- **功耗、散热与降频**：分解树、各块的堆叠图和跳变归因（下面细说），再往下是散热：P、E 簇的频率和温度曲线（背景色是热压力等级），各等级下待了多久、满载时跑到多少 GHz，最近的等级变化。整机被限速（P 簇整簇停用、E 簇停在最低档）时最上面有一条提示。
-- **各 App**：一行一个 App（App 和它的辅助进程合成一组），可以展开看子进程。默认 7 列：App、判定、CPU（橙色 P 核、青色 E 核）、GPU、功耗、内存、空闲唤醒；走势、ANE、累计能耗、IPC、磁盘、排队在表头右键里打开。选中一行，下面列出全部字段和判定的理由。可以按 CPU、GPU、功耗、累计能耗、内存、排队、空闲唤醒、P 核占用排序。
-
-### 长期
-
-**耗电诊断先给结论**：用电池时的平均功耗（可以选过去 15 分钟到 7 天，默认 1 小时）；正在用电池时，按这个功耗剩余电量还能用多久，以及满电能用多久；下面最多三条“值得处理的耗电”，每条写着是什么、耗了多少、怎么办、约少用多少分钟。不想再看到某一条，点“忽略 7 天”或“一直忽略”（同步盘、音乐播放器这类你有意让它在后台跑的）。菜单栏读数旁边的橙点表示有没看过的新发现。
-
-- **耗电排行**：过去 24 小时 / 7 天 / 30 天，每个 App 估算用了多少电（显示图标、本地化名和一句“这是什么”，常见的系统进程有中文说明），其中多少在 GPU 上，后台和锁屏时用的占多少。最后两行“没列出的进程和内核”“底数”是分不给任何 App 的部分；各行相加等于 CPU、GPU 各路电源轨的实测。
-
-### 高级
-
-- **电源轨读数**（下图）：每一路 SMC 功率键的实时读数，已经识别的标着它是什么（几路合成一个模块的标“内存 1/3”这样的序号），鼠标悬停看含义和证据；还没对出归属的标“未识别”。可以拷成 JSON。
-
-![电源轨读数](docs/rails.jpg)
-
-
-### 分解树
-
-每一层把上一层按功率切开，格子的宽度就是它占整机的比例，取最近 30 秒的平均。
-
-```
-整机（实测）
-├─ 主电源轨（实测）              SoC、内存、SSD、无线都从这一路取电
-│   ├─ 有单独读数的部件（实测）   CPU（P 核、E 核、缓存）、GPU、内存、其他部件
-│   └─ 主轨其余（差值）          主轨 − 上面各路之和：SSD、无线、降压转换的损耗
-└─ 主轨之外（差值）              整机 − 主电源轨
-    ├─ USB-C 向外供电（实测）     接了取电的设备时才出现
-    ├─ 升压损耗（估算）           USB-C 口上有设备时，按固定约 0.55 W
-    ├─ 输入损耗（估算）           接电源时按整机功率和适配器输入里大的那个算，6 W 以下忽略，之后每多 1 W 约 0.07 W
-    └─ 其他（差值）               剩下的：主要是屏幕（背光和面板驱动），键盘背光等也在这里
-```
-
-| 标记 | 意思 |
+| Document | Contents |
 |---|---|
-| 实测 | 有传感器直接量这个数 |
-| 推断 | 功率是实测的，但“这一路电源轨供的是哪个模块”是用负载实验对出来的，苹果没有公开 |
-| 差值 | 没有传感器量它，是两个实测相减。两头的误差都会落进来 |
-| 估算 | 没有读数，按实验得出的经验值算 |
+| [UI & Features Guide](docs/guide.md) | Live views, Battery Diagnosis, Energy Ranking, Rail Readings, Breakdown Tree, and Jump Attribution |
+| [How It Works & Methodology](docs/methodology.md) | SMC power rails, display difference, per-app attribution & guardrails, 4-state presence, display curve learning, sampling cadence |
+| [Accuracy & Known Limitations](docs/accuracy-and-limitations.md) | Verified M5 & M1 accuracy, caveats, AC vs. battery differences, and self-overhead |
+| [Adapting a New Chip](docs/adapting-a-chip.md) | Step-by-step guide to creating a chip profile JSON (no Swift changes needed) |
+| [Coding Agent Prompt](docs/agent-prompt-adapt-chip.md) | Ready-to-use prompt for adapting a new Apple Silicon chip with Claude Code, Codex, or Gemini |
+| [Building from Source & Architecture](docs/development.md) | `swift test`, `scripts/build_dmg.sh`, `siprobe` CLI, code structure, and why App Sandbox is disabled |
+| [v0.3 Validation Notes](docs/validation-0.3.md) | Side-by-side M5 parity measurements and overhead benchmarks |
 
-### 跳变归因
+## License
 
-堆叠图下面一行是自动找到的跳变（比如 `14:42 +3.1 W`），点一下就拿跳变前 4 分钟和后 4 分钟比；也可以在图上按住鼠标拖出一段，和它前面同样长的一段比。结果是功耗分解的各块、各 App 在 GPU 和 CPU 上分到的功率各变了多少，加一句结论。
-
-## 原理
-
-### 功率读数从哪来
-
-Mac 里有一颗独立的小芯片叫 SMC（系统管理控制器），管电源、风扇和传感器。它把每个读数挂在一个四个字符的“键”下面，功率类的键以 `P` 开头，单位是瓦。任何没开沙盒的进程都能读，不需要 root。
-
-M5 上有 29 个键各对应一路电源轨（名字形如 `PP0b`、`PR8l`），另有几个总量：`PSTR` 是整机，`PMVC` 是约 3.8 V 的主电源轨。苹果没有公开这些键的含义，哪一路供哪个模块是用“只加一种负载，看哪一路跟着涨”的办法对出来的，所以标成“推断”。
-
-这些键是瞬时值，负载一抖就能差出几瓦。App 每秒读一次，每 5 秒取一次平均记一个点。
-
-为什么不用 `powermetrics` 那套数（IOReport 的 Energy Model）：它需要 root，而且在 macOS 27 上带 root 也读不到（计数器是冻结的，需要苹果私有的权限）。SMC 的电源轨是板子上的实测，Energy Model 是芯片自己按模型估的。
-
-### 屏幕为什么是“差值”
-
-屏幕没有自己的功率键。但实验发现“整机 − 主电源轨”这个差值在 CPU、GPU、SSD 各种负载下都不变，只随亮度变，熄屏后接近 0。所以它主要就是屏幕（背光和面板驱动从电池那一侧直接取电，不经过主电源轨）。App 里叫“其他”而不叫“屏幕”，是因为键盘背光等也在这里面。
-
-对已经标定过的机型，树下面的脚注会写“按标定，现在这个亮度屏幕应为 X W，‘其他’实际 Y W”。两个数差得多，说明有屏幕以外的东西在主轨之外耗电。
-
-### 把功率分到 App
-
-电源轨只知道“P 核这一路一共用了多少瓦”，不知道是谁用的。0.3 起 SiLens 和看板用同一套算法，每 30 秒分一次：
-
-1. **按应用组分。** macOS 内核把一个 App 和它的辅助进程、WebKit / XPC 子进程记成一个“应用组”（resource coalition），每组有累计的 CPU 时间、GPU 时间、内核模型能耗、指令数、唤醒次数、磁盘读写。系统账户的进程也有，不需要 root。表里一行就是一个应用组。
-2. **先减底数。** P 核（ANE 也在这一路）、E 核、CPU 缓存、GPU 四路实测各自减去**底数**：这一路不干活也在耗的电，关掉哪个 App 都省不下来。底数从真正空闲的时刻（屏幕亮着、没有负载）自学，样本不够时用芯片配置里的初值，绝不拿忙碌时的读数凑。
-3. **剩下的按模型能耗的比例分。** CPU 三路合在一起、GPU 单独，各自按“这个应用组的模型能耗 ÷ 分母”分。分母取“全部应用组的模型能耗之和”和“芯片自带能耗模型（CLPC）给整个 CPU / GPU 的值”里大的那个，多出来的是内核、中断和一闪而过的进程，记进“没列出的进程和内核”，**不转嫁给碰巧在跑的 App**。模型能分清 P 核、E 核和频率高低，只用来定比例，瓦数以实测为准。所以一个 App 的“功耗”大致就是关掉它能省的电，已经包含它用 ANE 的那份。
-4. **几条护栏**：CPU 几乎全闲、ANE 也没在跑时不分；比例系数最多 1.5 倍；每个 App 的 GPU 功率不超过 GPU 峰值乘它占 GPU 的时间；读不到 CLPC 时按 P 核、E 核各自扣下不属于任何应用组的那份。
-
-各 App 表里的 CPU、IPC、排队等列用逐进程的计数器（当前用户的进程）或应用组账（系统账户的进程），判定照看板 `classify.py` 的 11 条规则。App 的瓦数不含降压转换损耗。
-
-### 什么算“隐形耗电”
-
-只看**用电池**的时段，并且区分每个 App 在每 30 秒里的状态：前台、可见（分屏、外接屏上露着）、后台、无人值守（锁屏、熄屏、合盖）。一个 App 在后台和无人值守状态下，过去 24 小时累计耗电 ≥ 0.5 Wh、有功耗的时间 ≥ 30 分钟，就列出来。按能量定门槛：0.25 W 跑一整天（6 Wh）不会漏，0.3 W 跑半小时的毛刺不会报。最近 3 天每天都满足的标“持续”，排在前面。
-
-“可见”要自己算窗口遮挡：系统给的窗口列表不剔除被挡住的窗口，被最大化窗口整个盖住的 App 应该算后台，这正是最常见的偷电场景。
-
-其他几条：亮着屏但 5 分钟没有输入、也没有程序声明“阻止熄屏”（播视频、开会时会有）；平均亮度超过 70%；USB 设备取电；不走主轨的部分持续比屏幕曲线高 0.5 W；界面合成（WindowServer）在 GPU 上持续偏高；合盖睡眠时每小时掉电超过 1%。
-
-### 屏幕曲线
-
-“其他”里屏幕占多少，要知道这台机器的屏幕在每个亮度下耗多少电。芯片配置里有标定就用标定；没有的话，SiLens 用电池时从历史里自己学：按亮度每 5% 一个桶，每桶攒够 30 分钟、来自至少两个不同的小时，取第 25 百分位（键盘背光、扬声器只会让读数变大，取偏低的分位能挡住它们）。没攒够的亮度不报能省多少。
-
-### 跳变是怎么找的
-
-把整机功率按分钟求平均，对每个分钟边界比较它前 4 分钟和后 4 分钟的平均。差值至少 0.8 W、至少是之前的 15%，而且是前后 5 分钟里变化最大的那个边界，才算一次跳变。用分钟平均是为了不被几秒钟的毛刺骗到；要求“5 分钟里最大”是因为一个台阶会让相邻几个边界都超过阈值，只该报一次。
-
-跳变和长期耗电都要靠历史，App 必须一直在后台记，所以关窗口不退出。采样分三种节奏：每秒读一次整机、主轨和各模块的功率；每 5 秒记一个点（这 5 秒的平均、其余小电源轨、CLPC 能耗、温度、热压力等级、磁盘和网络）；每 30 秒按应用组分一次功率。发现整机比之前 4 分钟高出 0.8 W 以上，或者 GPU 持续偏高而大头不在前台 App，分摊周期临时改成 5 秒，持续 2 分钟，10 分钟内最多一次。电源插拔、锁屏、熄屏、入睡时立刻结算当前这一段，所以一段里“用不用电池”“有没有人在用”不会变。窗口关着（或者被别的窗口完全挡住）时界面不刷新。
-
-## 精度和已知的局限（M5）
-
-- **App 的瓦数和看板一致。** 2026-12-15 两边同时跑 10 分钟，空闲和一个 P 核满载两种情况下，功耗最高的 15 个应用组都在 ±10% 或 ±20 mW 以内；各 App 表的 CPU、IPC、内存、判定逐行对过。记录在 [docs/validation-0.3.md](docs/validation-0.3.md)。
-- **App 的瓦数仍是估算。** 分到 App 的只有 CPU（含 ANE）、GPU 那几路；内存、屏幕、SSD、转换损耗不分。底数和没列出的部分单独列出，不转嫁。
-- **CLPC 通道号跟系统大版本走。** 升到下一个大版本、通道号对不上时，分摊退回只用应用组账，空闲时各 App 会比现在多约 35%（见验证记录）。
-
-- **整机 ±0.3 W。** 用电池时两次拿电量计的库仑计（实际放出的电量 × 电压）对照，7 W 和 15 W 两个负载下 `PSTR` 都在 ±0.31 W 以内。
-- **接电源时整机仍然可用。** 电池不充不放时 `PSTR` 和适配器输入功率相差 0.35 W 以内。正在充电时 `PSTR` 不包含充进电池的功率：2026-12-13 观察到一次，适配器输入 55.7 W，`PSTR` 22.5 W，电池充入 33.2 W（11.8 V × 2.81 A），三者对得上。只在这一个负载下看过一次。
-- **接电源时“其他”偏大。** 这时整机是在适配器输入一侧量的，20 V 降到系统电压的转换损耗在里面。电池不充不放时整机每多 1 W“其他”约多 0.07 W，这部分单独估算成“输入损耗”一格。正在充电时按适配器总输入套同一个系数估算，但这个系数只在不充不放时标定过，充电时实际更多（上面那次比屏幕标定多约 2.2 W）。想看屏幕占多少，用电池时看。
-- **“CPU 缓存”这一路的归属证据最弱。** 它的电压约等于 P 核、E 核两者较高的那个再加 0.06 V，推断是两簇共用的缓存供电。
-- **Neural Engine 没有单独的电源轨**，和 P 核走同一路；各 App 用 ANE 的电按模型能耗算在它的“功耗”里。
-- **Wi-Fi 和蓝牙在“主轨其余”里**，空闲时各不超过约 0.2 W，这个方法分辨不出来。
-- **“主轨其余”里有转换损耗**：约 1.1 W 基础开销，加上有读数的各路每多 1 W 约多 0.4 W（2026-12-13 用 6 小时历史拟合）。所以某个模块真正引起的整机功耗比它那一格显示的要多一些。
-- **自身开销。** 0.3 采得更勤（每秒读功率、每 5 秒一个点、逐进程读全部 rusage 字段）。2026-12-15 在 M5 Air 上，release 构建、窗口开着停在 Overview、正常记录时量 5 分钟：CPU 平均 0.61% 个核，内存约 120 MB。0.2 时窗口最小化量的是 0.49%；窗口关着时界面不刷新，会更低，这次没单独量。大头仍是读 SMC（每个键都要等它应答）。
-- **屏幕标定只对 `Mac17,3` 有。** 同样是 M5 的别的机型（屏幕不同）能看分解，但脚注里没有屏幕的预期值。
-
-这些结论背后的实验记录在看板仓库 `mac-perf-dashboard` 的 README“整机功耗分解”一节。
-
-## 精度和已知的局限（M1）
-
-- **整机口径用 `PSTR`。** M1 的 `PPBR` 和 `Pb0f` 存在约 +1.8–2.5 W 的零点偏置（接电源且电池电流 0 mA 时仍读约 2.5 W），不采用；`PSTR` 在电池下与电量计 `V × I` / `SystemLoad` 吻合，接电源时与 `PDTR` 吻合。
-- **电源轨与 M5 的两处差异：**
-  - **内存轨是 `PR4b` + `PP2b` + `PP9b`**（M1 上没有 `PP4b`；4 线程拷贝对纯计算交替两轮，`PR4b` +1.52–1.53 W，1.05–1.06 V，对应 LPDDR4X 颗粒供电 VDD2）。
-  - **SSD 闪存轨 `PR6b` 可单独读出**（2.59 V，空闲恒 0 W，无缓存连续读写约 0.93–1.12 W）；SSD 控制器和转换损耗约 1.8 W 仍留在“主轨其余”里。
-- **Wi-Fi / 蓝牙（BCM4378）不走主电源轨**，落在“其他”里（双开空闲约 0.60 W，活跃下载约 0.88 W）。因此 `MacBookAir10,1` 的屏幕标定（0% 约 1.62 W → 100% 约 4.43 W）包含常驻无线空闲底数；仅关闭显示器（Display Sleep）后“其他”降至约 0.33 W（Wi-Fi 省电待机），计算“亮屏无人用”耗电时会自动扣去这 0.33 W。
-- **降压转换损耗**：11 组非 SSD 负载拟合“主轨其余 ≈ 1.28 + 0.37 × 各路之和”（单路阶跃约 0.25–0.30），续航换算系数取 `0.35`。
-- **接电源输入损耗与 USB-C 升压损耗**在 M1 上尚未单独标定拆分，接电源时“其他”会偏大；想看屏幕和无线占多少，用电池时看。
-- **屏幕标定和电池标称电压（11.39 V）只对 `MacBookAir10,1` 核对过。** 同为 M1 的其他机型（如 MacBook Pro 13 寸）能看分解，屏幕曲线可由 App 用电池时自学。
-
-## 从 0.2 升级
-
-0.3 换了把功率分到 App 的算法，第一次打开时会清掉旧算法的逐 App 历史（排行、诊断里的逐 App 数据，以及 6 小时的原始分片），整机和各模块的历史、睡眠记录、忽略列表都保留。排行和诊断页在所选时间段早于升级时刻时会注明“逐 App 的数据自某时起”。
-
-## 从源码构建
-
-需要 Xcode（或它的命令行工具），Swift 6。
-
-```bash
-swift test
-```
-
-```bash
-scripts/build_dmg.sh
-```
-
-第二条命令在 `dist/` 下生成 `SiLens.app` 和 `SiLens-<版本>.dmg`。想用自己的证书签名，设环境变量 `SIGN_ID`；版本号用 `VERSION`。
-
-开发时不用打包，直接跑：
-
-```bash
-swift run SiLens
-```
-
-命令行工具 `siprobe` 和 App 用同一套采集代码，适配芯片、核对读数时用：
-
-```bash
-swift run siprobe info
-```
-
-想看“基础模式”是什么样，可以让它假装成别的平台，并用另一个数据目录，不碰真实历史（开发时跑 App 也建议总是带上 `SILENS_DATA_DIR`）：
-
-```bash
-SILENS_PLATFORM=t9999 SILENS_DATA_DIR=/tmp/silens-test swift run SiLens
-```
-
-子命令有 `info`、`keys`、`diff`、`sample`、`live`、`coalitions`、`ioreport`、`temps`、`gpu`、`cpu`、`topology`、`phase`、`bench`、`watch`、`fill-history`、`export`、`calibrate-screen`，说明在 [Sources/siprobe/main.swift](Sources/siprobe/main.swift) 开头。
-
-## 代码结构
-
-```
-Sources/
-  CSMC/                    C：打开 AppleSMC、枚举键、读一个键。调用结构体的内存布局必须和内核驱动一致，所以留在 C 里
-  CSys/                    C：应用组账（coalition）、IOReport 订阅和取样（CLPC 能耗、簇频率）、HID 温度；私有符号用 dlopen / dlsym 找
-  SiLensCore/              不带界面的全部逻辑，App 和 siprobe 共用
-    Machine.swift          这台机器的平台名和机型
-    ChipProfile.swift      芯片配置的格式、加载、按平台名匹配   ← 适配层
-    Resources/chips/       每种芯片一份 JSON                     ← 适配新芯片只动这里
-    SMC.swift              SMC 键的枚举和读取
-    Sensors.swift          单调时钟、内置屏和亮度、电池和电源、熄屏声明、每个核的类型和占用
-    SystemStats.swift      内存各项和压力、磁盘、网络
-    Coalitions.swift       应用组账：每组的 CPU、GPU、模型能耗、指令、唤醒、磁盘
-    IOReportSampler.swift  CLPC 能耗通道、簇频率分布
-    Thermal.swift          热压力等级、簇频率、温度分组、整机限速判断
-    Breakdown.swift        一组 SMC 读数 → 分解后的各块；原始数据的一行
-    Floors.swift           各路底数的自学和初值
-    AppPower.swift         把四路实测减底数后按应用组分（纯函数）
-    Identity.swift         进程 → App（bundle id、责任进程、父进程链）
-    GroupKeys.swift        应用组 → 表里的一行
-    ProcessSampler.swift   各进程的 rusage（CPU 时间、能量、指令和周期、排队、换页、内存、磁盘、唤醒）
-    AppTable.swift         各 App 表的逐进程汇总和子进程行（纯函数）
-    Classify.swift         判定：计算密集、轻载、在等内存……（纯函数，照看板 classify.py）
-    Overview.swift         Overview 的结论句（纯函数）
-    PowerSegments.swift    底数 / 随负载 / 外部三段
-    ThermalSeries.swift    散热曲线的分桶、各等级统计
-    Presence.swift         前台、可见、后台、无人值守；窗口遮挡（纯函数）
-    ScreenCurve.swift      屏幕曲线自学
-    Sampler.swift          1 秒 / 5 秒 / 30 秒三种节奏的主循环、取证、睡眠记录、汇总的累加
-    Store.swift            SQLite：小时汇总、分钟表、热压力变化，原始数据分片；0.2 → 0.3 的迁移
-    Findings.swift         隐形耗电判定和建议（纯函数）
-    Attribution.swift      找跳变、比较两段（按时长加权）
-    L10n.swift             中英文文案
-  SiLens/                  SwiftUI 界面：侧栏和各页
-  siprobe/                 命令行工具
-Tests/                     分解和看板逐项对照、分摊的守恒和护栏、判定规则、迁移、窗口遮挡、屏幕曲线、跳变和加权、隐形判定的门槛
-scripts/build_dmg.sh       编译 → .app → 签名 → DMG
-assets/brand/              图标设计稿
-docs/                      适配新芯片的步骤和给编程 Agent 的提示词；0.2、0.3 的方案、评审和验证记录
-```
-
-芯片相关的东西只有两处：`Resources/chips/*.json`（数据）和 `ChipProfile.swift`（这份数据的格式）。采样、分解、归因、界面里没有任何写死的 SMC 键名。
-
-为什么不开 App Sandbox：沙盒里的进程打不开 AppleSMC，一个读数都拿不到。所以这个 App 上不了 Mac App Store，只能用 DMG 发。
-
-## 许可证
-
-[MIT](LICENSE)。
+[MIT](LICENSE)

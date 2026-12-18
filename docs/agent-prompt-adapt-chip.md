@@ -1,43 +1,45 @@
-# 给编程 Agent 的提示词：为 SiLens 适配一颗新芯片
+# Coding Agent Prompt: Adapt a New Chip for SiLens
 
-> 用法：在这台 Mac 上克隆仓库，然后把下面“提示词”一节整段交给你的编程 Agent（Claude Code、Codex、Gemini 等）。
-> 它会自己调用 `siprobe` 做实验，需要你动手（拔电源、调亮度、关掉某些 App）时会停下来叫你。整个过程约 1–2 小时，大部分时间在等测量。
+English | [中文](zh-CN/agent-prompt-adapt-chip.md)
+
+> **Usage**: Clone this repository on the target Mac, then paste the **Prompt** section below into your coding agent (Claude Code, Codex, Gemini, etc.).
+> The agent will run `siprobe` experiments automatically and pause whenever it needs you to unplug power, adjust brightness, or quit background apps. Expect ~1–2 hours, mostly waiting on measurements.
 
 ---
 
-## 提示词
+## Prompt
 
-你要为 SiLens（一个 macOS 功耗诊断 App）写一份新芯片的配置文件。仓库就在当前目录。先完整读一遍 `docs/adapting-a-chip.md`，它解释了为什么每种芯片要单独适配、配置里每个字段的含义和测法。再读 `Sources/SiLensCore/Resources/chips/t8142.json`（M5 的配置）当样板。
+You are creating a new chip profile for **SiLens**, a macOS power diagnostics app, in the repository in the current working directory. First read `docs/adapting-a-chip.md` in full to understand why each chip needs a profile, what every field means, and how each measurement is done. Then read `Sources/SiLensCore/Resources/chips/t8142.json` (Apple M5) as a reference template.
 
-### 安全边界（必须遵守）
+### Safety Boundaries (Mandatory)
 
-- 不用 `sudo`，不改任何系统设置（亮度由 `siprobe calibrate-screen` 自己改，结束后会恢复）。
-- 不结束、不挂起用户的任何进程。需要安静的环境时，请用户自己退出 App。
-- 不联网上传任何数据。`siprobe export` 的输出只有读数，可以放进拉取请求。
-- 负载程序只用系统自带的（`yes`、`taskpolicy`）或你在仓库外临时写的小程序，跑完就删。
+- Never use `sudo`, and never modify system settings (display brightness is adjusted and restored automatically by `siprobe calibrate-screen` only).
+- Never kill or suspend any of the user's processes. When a quiet baseline is needed, ask the user to quit apps themselves.
+- Never upload data over the network. `siprobe export` contains hardware readings only and is safe to include in a pull request.
+- Use only built-in tools (`yes`, `taskpolicy`) or small temporary load programs created outside the repository, and delete any temporary programs when done.
 
-### 步骤
+### Steps
 
-1. `swift build --product siprobe`，之后用 `.build/debug/siprobe`。
-2. `siprobe info` 和 `siprobe export 10`，把输出存成 `docs/chips/<平台名>-export.json`。确认 `gpuClientsReadable` 为 true、`cores` 里 P、E 核数量和这颗芯片的规格一致。
-3. **请用户配合**：拔掉电源、拔掉 USB-C 设备、亮度固定在 50% 左右、关掉自动亮度、退出占用 CPU / GPU 的 App。等用户确认后再继续。
-4. 按 `docs/adapting-a-chip.md` 第 2–6 步做实验，每一步都用 `siprobe keys` 或 `siprobe diff` 拿数据：
-   - 第 2 步：找电源轨的命名规律，写 `railPattern` / `railExclude`。
-   - 第 3 步：定整机键。用电池时让用户保持稳定负载 15–20 分钟，开始和结束各读一次 `ioreg -rn AppleSmartBattery` 里 BatteryData 的 `AppleRawCurrentCapacity` 和 `Voltage`，换算实际放电功率，和 `PSTR`、`PPBR` 等候选键比。至少两种负载各做一次。
-   - 第 4 步：`siprobe diff 20 4核 -n 4 -- yes` 找主电源轨；再让用户在提示出现时把亮度从最低调到最高，确认候选主轨键不动。
-   - 第 5 步：P 核 `siprobe diff 20 P核 -- yes`（再加 `-n 4` 一次）；E 核 `siprobe diff 20 E核 -n 6 -- taskpolicy -b yes`；GPU 让用户在第二段时跑一个吃 GPU 的东西（或你写一个离屏 Metal 计算程序）；内存交替跑“只在寄存器里算”和“在两块大内存之间拷”的同线程数程序（拷内存循环里要有 `__asm__ volatile("" : : "r"(dst), "r"(src) : "memory")` 这类带指针输入的屏障，防编译器删掉）。每组至少两遍。
-   - 第 6 步：`siprobe keys 30` 在完全空闲时读各路，写 `idleBaselines`；记下 GPU 满载时那一路的功率写 `gpuPeakWatts`；用几组不同负载拟合“主轨其余 ≈ 截距 + 系数 × 各路之和”，系数写 `conversionLossRatio`。
-5. **请用户配合**（可选，约 4 分钟）：用电池、拔掉 USB 设备时跑 `siprobe calibrate-screen`，把输出贴进 `screen`。不做也可以，App 会自己从历史里学。
-6. 写 `Sources/SiLensCore/Resources/chips/<平台名>.json`。对不出归属的电源轨不要写进 `blocks`（它们会合在“其他部件”里），每个 `blocks[].note` 写明证据，归属是对出来的就标 `"source": "inferred"`。
-7. 验证：`siprobe sample 6`，检查 `rest` 不为负、加 CPU / GPU 负载时 `off` 基本不动、调亮度时只有 `off` 动；`swift test`；`scripts/build_dmg.sh` 打包后打开 App，看分解树和排行是否合理。
-8. 在 `Tests/SiLensCoreTests/CoreTests.swift` 里照 `testSplitMatchesDashboard` 加一个用例：用一组真实读数和你手算的分解结果。
+1. Run `swift build --product siprobe`, and use `.build/debug/siprobe` for all commands below.
+2. Run `siprobe info` and `siprobe export 10`, saving the export to `docs/chips/<platform>-export.json`. Verify `gpuClientsReadable` is `true` and that P/E core counts in `cores` match the chip's specs.
+3. **Ask the user to prepare**: unplug AC power, unplug USB-C devices, set display brightness to ~50%, turn off auto-brightness, and quit CPU/GPU-heavy apps. Wait for confirmation before continuing.
+4. Follow Steps 2–6 of `docs/adapting-a-chip.md`, gathering evidence with `siprobe keys` and `siprobe diff`:
+   - **Step 2**: Find the power-rail naming pattern and determine `railPattern` and `railExclude`.
+   - **Step 3**: Choose `keys.total`. On battery, hold a steady load for 15–20 minutes, reading `AppleRawCurrentCapacity` and `Voltage` from `ioreg -rn AppleSmartBattery` at start and end to compute actual discharge power, and compare against candidate keys (`PSTR`, `PPBR`, etc.). Repeat at a second distinct load.
+   - **Step 4**: Run `siprobe diff 20 4-cores -n 4 -- yes` to identify the main power rail; then ask the user to sweep brightness from minimum to maximum during `siprobe diff` and confirm the candidate main rail stays flat.
+   - **Step 5**: Map P cores with `siprobe diff 20 P-cores -- yes` (and `-n 4`); E cores with `siprobe diff 20 E-cores -n 6 -- taskpolicy -b yes`; GPU by running a GPU workload (or a temporary offscreen Metal compute program) during phase 2; Memory by alternating equal-thread register-only compute vs. large-buffer copy (include a pointer barrier like `__asm__ volatile("" : : "r"(dst), "r"(src) : "memory")` so the compiler cannot eliminate the copy). Run at least two trials per subsystem.
+   - **Step 6**: Run `siprobe keys 30` at true idle for `floorDefaults`; record peak GPU rail wattage for `gpuPeakWatts`; fit `rest ≈ intercept + ratio × sum(rails)` across multiple loads for `conversionLossRatio`.
+5. **Ask the user** (optional, ~4 minutes): on battery with no USB devices attached, run `siprobe calibrate-screen` and paste the result into `screen`. Skipping is fine — the app self-learns the curve on battery.
+6. Write `Sources/SiLensCore/Resources/chips/<platform>.json`. Omit uncertain rails from `blocks` (they safely roll into "Other metered parts"), document experimental evidence in every `blocks[].note` (with `noteEn`), and mark load-matched rails `"source": "inferred"`.
+7. Verify: run `siprobe sample 6` and confirm `rest` is never negative, `off` stays flat under CPU/GPU load, and brightness changes move only `off`; run `swift test`; run `scripts/build_dmg.sh`, launch the built app, and sanity-check the breakdown tree and ranking.
+8. Add a unit test in `Tests/SiLensCoreTests/CoreTests.swift` modeled after `testSplitMatchesDashboard`, using real captured readings and hand-computed expected values.
 
-### 交付
+### Deliverable
 
-开一个拉取请求，标题“适配 <芯片名>（<平台名>，<机型>）”，正文包括：
+Open a pull request titled `Adapt <Chip Name> (<platform>, <model>)` including:
 
-- 每一步的实验结果表（负载、各候选键的读数、结论），以及哪些地方证据弱。
-- `docs/chips/<平台名>-export.json`。
-- 你没能确认、需要维护者或其他用户复核的地方。
+- A summary table for each experimental step (loads, candidate rail readings, conclusions), explicitly noting any weak evidence.
+- `docs/chips/<platform>-export.json`.
+- Any items you could not confirm that need review by maintainers or other owners of the same hardware.
 
-遇到 `docs/adapting-a-chip.md` 最后一节“配置表达不了的情况”（比如这颗芯片没有单独的主电源轨），停下来，在拉取请求里说明，不要自己改分解代码。
+If you encounter any case listed under "Cases the Schema Cannot Express" in `docs/adapting-a-chip.md` (for example, no single main power rail), stop and describe it in the PR rather than modifying the breakdown code yourself.
