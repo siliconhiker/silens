@@ -244,4 +244,33 @@ final class FindingsTests: XCTestCase {
         XCTAssertTrue(f.title.zh.contains("1.8%"), f.title.zh); XCTAssertTrue(f.title.en.contains("1.8%"), f.title.en)
         XCTAssertTrue(f.advice.zh.contains("11 次")); XCTAssertTrue(f.advice.en.contains("11 times"))
     }
+
+    func testSummarizeBaseline() {
+        var x = base()
+        x.batteryS24h = 7200
+        x.screenS = 3600; x.brightS = 0.49 * 3600
+        x.idleScreenS = 420
+        x.sleepHours = 7.2; x.sleepWh = 53.8 * 0.036
+        x.apps = [
+            app("sys:systemstats", wh: 0.25, s: 5000),            // 系统进程不进最高后台 App
+            app("com.apple.WindowServer", wh: 0.22, s: 3000),     // WindowServer 也是系统进程
+            app("com.ignored.app", wh: 0.20, s: 2400),            // 已忽略的不展示
+            app("com.user.codex", wh: 0.12, s: 1200),
+            app("com.user.tiny", wh: 0.005, s: 60),               // 小于 0.01 Wh 忽略
+        ]
+        x.ignores = ["com.ignored.app"]
+        let s = Findings.summarize(x)
+        XCTAssertEqual(s.batteryS24h, 7200)
+        XCTAssertEqual(s.avgBrightnessPct!, 49, accuracy: 1e-6)
+        XCTAssertEqual(s.idleScreenS, 420)
+        XCTAssertEqual(s.topApp, .init(name: "com.user.codex", wh: 0.12, activeS: 1200))
+        XCTAssertEqual(s.sleepPctPerHour!, 0.5, accuracy: 1e-6)
+
+        x.basicMode = true
+        let sb = Findings.summarize(x)
+        XCTAssertNil(sb.avgBrightnessPct)
+        XCTAssertNil(sb.topApp)
+        XCTAssertEqual(sb.idleScreenS, 0)
+        XCTAssertEqual(sb.sleepPctPerHour!, 0.5, accuracy: 1e-6)   // 基础模式仍保留睡眠统计
+    }
 }

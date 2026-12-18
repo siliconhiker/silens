@@ -51,18 +51,22 @@ struct SummaryView: View {
                 }
                 Spacer()
                 if let now = engine.recent.last {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(String(format: T("现在 %.1f W", "Now %.1f W"), engine.recent.reduce(0) { $0 + $1.total * $1.dt } / max(1e-9, engine.recent.reduce(0) { $0 + $1.dt })))
-                            .monospacedDigit()
-                        Text(srcLabel(now.src)).font(.caption).foregroundStyle(.secondary)
-                    }
+                    Text(srcLabel(now.src))
+                        .font(.callout).foregroundStyle(.secondary)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(.quaternary.opacity(0.6)))
                 }
             }
-            Text(T("值得处理的耗电", "Worth fixing")).font(.headline).padding(.top, 4)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(T("值得处理的耗电", "Worth fixing")).font(.headline)
+                let updated = engine.findingsUpdatedAt.map { T(" · 更新于 \(hm($0))", " · Updated \(hm($0))") } ?? ""
+                Text(T("固定排查过去 24 小时（合盖睡眠查 7 天），仅统计用电池时段",
+                       "Always checks the last 24 hours (7 days for sleep), on battery only") + updated)
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.top, 4)
             if engine.findings.isEmpty {
-                Text(T("没有发现。这里只看用电池的时段：在后台或者锁屏时持续耗电的 App、亮着屏却没人用的时间、亮度、USB 设备取电、合盖后的掉电。",
-                       "Nothing found. Only time on battery is checked: apps that keep using power in the background or while locked, the screen on with nobody using it, brightness, USB devices drawing power, and drain while asleep."))
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                FindingBaselineCard(summary: engine.findingSummary)
             } else {
                 ForEach(engine.findings.prefix(3)) { f in FindingCard(f: f) }
                 if engine.findings.count > 3 {
@@ -71,6 +75,64 @@ struct SummaryView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+struct FindingBaselineCard: View {
+    let summary: FindingSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if summary.batteryS24h < 60 && summary.sleepHours == 0 {
+                Text(T("没有发现。过去 24 小时几乎未用电池，拔掉电源使用一段时间后会开始排查。",
+                       "Nothing found. Almost no battery use in the last 24 hours; checks begin once you run on battery."))
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(summary.batteryS24h >= 60
+                     ? T("没有发现异常。过去 24 小时用电池 \(duration(summary.batteryS24h))，已检查各项均低于告警门槛：",
+                         "Nothing unusual found. Checked \(duration(summary.batteryS24h)) on battery in the last 24 hours — all metrics are below alert thresholds:")
+                     : T("没有发现异常。过去 24 小时几乎未用电池，已检查合盖睡眠记录均正常：",
+                         "Nothing unusual found. Almost no awake battery use in the last 24 hours; lid-closed sleep records look normal:"))
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    if summary.batteryS24h >= 60 {
+                        if !summary.basicMode {
+                            row(T("后台最高 App", "Top background app"),
+                                value: summary.topApp.map { String(format: "%@ · %.2f Wh", $0.name, $0.wh) } ?? T("无明显耗电", "Negligible"),
+                                limit: T("门槛 ≥ 0.50 Wh 且 ≥ 30 分钟", "threshold ≥ 0.50 Wh & ≥ 30 min"))
+                            if let pct = summary.avgBrightnessPct {
+                                row(T("屏幕平均亮度", "Avg screen brightness"),
+                                    value: String(format: "%.0f%%", pct),
+                                    limit: T("门槛 > 70%", "threshold > 70%"))
+                            }
+                            row(T("亮屏无人用", "Unattended screen-on"),
+                                value: duration(summary.idleScreenS),
+                                limit: T("门槛 ≥ 30 分钟", "threshold ≥ 30 min"))
+                        }
+                        row(T("USB-C 对外供电", "USB-C power out"),
+                            value: String(format: "%.2f Wh", summary.usbWh),
+                            limit: T("门槛 ≥ 0.50 Wh", "threshold ≥ 0.50 Wh"))
+                    }
+                    if let sp = summary.sleepPctPerHour {
+                        row(T("合盖睡眠掉电（7 天）", "Lid-closed sleep (7 d)"),
+                            value: String(format: T("%.1f%%/小时（共 %.1f 小时）", "%.1f%%/h (%.1f h total)"), sp, summary.sleepHours),
+                            limit: T("门槛 > 1.0%/小时", "threshold > 1.0%/h"))
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.4)))
+    }
+
+    private func row(_ label: String, value: String, limit: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label).font(.callout).foregroundStyle(.secondary).frame(width: 150, alignment: .leading)
+            Text(value).font(.callout).monospacedDigit()
+            Spacer(minLength: 8)
+            Text(limit).font(.caption).foregroundStyle(.tertiary)
         }
     }
 }

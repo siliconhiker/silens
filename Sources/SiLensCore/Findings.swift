@@ -47,6 +47,7 @@ public struct FindingInputs: Sendable {
     }
     public var apps: [App] = []
     // 过去 24 小时用电池时的各项累计
+    public var batteryS24h = 0.0
     public var screenS = 0.0, brightS = 0.0, save50Wh = 0.0
     public var otherExS = 0.0, otherExWh = 0.0
     public var idleScreenS = 0.0, idleScreenWh = 0.0
@@ -182,6 +183,50 @@ public enum Findings {
         }
         return out.sorted { a, b in a.persistent != b.persistent ? a.persistent : a.wh > b.wh }
     }
+
+    /// 诊断空状态下的“已检基线摘要”：让用户看到过去 24 小时 / 7 天实际测到了什么，而不是一句空白“没有发现”。纯函数
+    public static func summarize(_ x: FindingInputs) -> FindingSummary {
+        let avgBright = (!x.basicMode && x.screenS >= 60) ? (x.brightS / x.screenS * 100) : nil
+        let topApp: FindingSummary.TopApp? = x.basicMode ? nil : x.apps
+            .filter { !$0.key.isEmpty && !x.ignores.contains($0.key) && !AppKey($0.key).isSystem && $0.bgWh >= 0.01 }
+            .max(by: { $0.bgWh < $1.bgWh })
+            .map { .init(name: $0.name, wh: $0.bgWh, activeS: $0.bgActiveS) }
+        let sleepPct: Double? = (x.sleepHours > 0 && (x.fullWh ?? 0) > 0) ? (x.sleepWh / x.sleepHours / x.fullWh! * 100) : nil
+        return FindingSummary(
+            batteryS24h: x.batteryS24h,
+            avgBrightnessPct: avgBright,
+            idleScreenS: x.basicMode ? 0 : x.idleScreenS,
+            topApp: topApp,
+            sleepHours: x.sleepHours,
+            sleepPctPerHour: sleepPct,
+            usbWh: x.usbWh,
+            basicMode: x.basicMode
+        )
+    }
+}
+
+/// 过去 24 小时（睡眠 7 天）用电池诊断的已检基线摘要
+public struct FindingSummary: Sendable, Equatable {
+    public struct TopApp: Sendable, Equatable {
+        public var name: String
+        public var wh: Double
+        public var activeS: Double
+        public init(name: String, wh: Double, activeS: Double) { self.name = name; self.wh = wh; self.activeS = activeS }
+    }
+    public var batteryS24h: Double
+    public var avgBrightnessPct: Double?
+    public var idleScreenS: Double
+    public var topApp: TopApp?
+    public var sleepHours: Double
+    public var sleepPctPerHour: Double?
+    public var usbWh: Double
+    public var basicMode: Bool
+    public init(batteryS24h: Double = 0, avgBrightnessPct: Double? = nil, idleScreenS: Double = 0, topApp: TopApp? = nil,
+                sleepHours: Double = 0, sleepPctPerHour: Double? = nil, usbWh: Double = 0, basicMode: Bool = false) {
+        self.batteryS24h = batteryS24h; self.avgBrightnessPct = avgBrightnessPct; self.idleScreenS = idleScreenS
+        self.topApp = topApp; self.sleepHours = sleepHours; self.sleepPctPerHour = sleepPctPerHour
+        self.usbWh = usbWh; self.basicMode = basicMode
+    }
 }
 
 extension Store {
@@ -200,10 +245,10 @@ extension Store {
 
         if let r = query("""
             SELECT sum(screen_s), sum(bright_s), sum(save50_wh), sum(other_ex_s), sum(other_ex_wh), sum(idle_screen_s), sum(idle_screen_wh),
-            sum(glass_s), sum(glass_wh) FROM hours WHERE src = 0 AND hour > \(h24)
+            sum(glass_s), sum(glass_wh), sum(up_s) FROM hours WHERE src = 0 AND hour > \(h24)
             """).first {
-            (x.screenS, x.brightS, x.save50Wh, x.otherExS, x.otherExWh, x.idleScreenS, x.idleScreenWh, x.glassS, x.glassWh) =
-                (d(r[0]), d(r[1]), d(r[2]), d(r[3]), d(r[4]), d(r[5]), d(r[6]), d(r[7]), d(r[8]))
+            (x.screenS, x.brightS, x.save50Wh, x.otherExS, x.otherExWh, x.idleScreenS, x.idleScreenWh, x.glassS, x.glassWh, x.batteryS24h) =
+                (d(r[0]), d(r[1]), d(r[2]), d(r[3]), d(r[4]), d(r[5]), d(r[6]), d(r[7]), d(r[8]), d(r[9]))
         }
         x.usbWh = d(query("SELECT sum(wh) FROM hour_blocks WHERE src = 0 AND block = 'usb' AND hour > \(h24)").first?.first ?? nil)
         x.batteryWh7d = d(query("SELECT sum(wh) FROM hour_blocks WHERE src = 0 AND block = 'total' AND hour > \(h7)").first?.first ?? nil)
@@ -219,18 +264,20 @@ extension Store {
         }, uniquingKeysWith: { a, _ in a })
         let rows = query("""
             SELECT app, sum(cpu_wh + gpu_wh), sum(active_s), sum(cpu_wh), sum(gpu_wh), sum(wake_n), sum(wake_s)
-            FROM app_hours WHERE src = 0 AND state >= 2 AND mode = 2 AND hour > \(h24) GROUP BY app HAVING sum(cpu_wh + gpu_wh) >= 0.3
+            FROM app_hours WHERE src = 0 AND state >= 2 AND mode = 2 AND hour > \(h24) GROUP BY app HAVING sum(cpu_wh + gpu_wh) >= 0.01 ORDER BY 2 DESC LIMIT 30
             """)
         for r in rows {
             guard let app = r[0] as? String else { continue }
-            let days = (0..<3).reversed().map { i -> (wh: Double, s: Double) in
+            let bgWh = d(r[1]), bgActiveS = d(r[2])
+            let qualifies = bgWh >= 0.5 && bgActiveS >= 1800
+            let days: [(wh: Double, s: Double)] = qualifies ? (0..<3).reversed().map { i in
                 let a = h - 24 * (i + 1), b = h - 24 * i
                 let q = query("SELECT sum(cpu_wh + gpu_wh), sum(active_s) FROM app_hours WHERE app = '\(app.replacingOccurrences(of: "'", with: "''"))' AND src = 0 AND state >= 2 AND mode = 2 AND hour > \(a) AND hour <= \(b)").first
                 return (d(q?[0] ?? nil), d(q?[1] ?? nil))
-            }
-            let exe = query("SELECT exe FROM app_exe_hours WHERE app = '\(app.replacingOccurrences(of: "'", with: "''"))' AND mode = 2 AND hour > \(h24) GROUP BY exe ORDER BY sum(wh) DESC LIMIT 1").first?.first as? String
+            } : []
+            let exe: String? = qualifies ? query("SELECT exe FROM app_exe_hours WHERE app = '\(app.replacingOccurrences(of: "'", with: "''"))' AND mode = 2 AND hour > \(h24) GROUP BY exe ORDER BY sum(wh) DESC LIMIT 1").first?.first as? String : nil
             let n = names[app] ?? (app, false)
-            x.apps.append(.init(key: app, name: n.0, viaResponsibility: n.1, bgWh: d(r[1]), bgActiveS: d(r[2]), cpuWh: d(r[3]), gpuWh: d(r[4]),
+            x.apps.append(.init(key: app, name: n.0, viaResponsibility: n.1, bgWh: bgWh, bgActiveS: bgActiveS, cpuWh: d(r[3]), gpuWh: d(r[4]),
                                 wakeN: d(r[5]), wakeS: d(r[6]), days: days, topExe: exe))
         }
         return x

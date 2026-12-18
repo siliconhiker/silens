@@ -18,6 +18,8 @@ final class Engine: ObservableObject {
     @Published var comparison: Comparison?
     @Published var error: LocalizedText?
     @Published var findings: [Finding] = []
+    @Published var findingSummary = FindingSummary()
+    @Published var findingsUpdatedAt: Double?
     @Published var avgBatteryWatts: Double?
     @Published var fullWh: Double?
     /// 现在用电池时的剩余电量，Wh（接着电源时为 nil）
@@ -152,6 +154,8 @@ final class Engine: ObservableObject {
         let full = b?.rawMax.flatMap { m in volts.map { m * $0 / 1000 } }
         let x = store.findingInputs(now: Clock.wall, profile: profile, model: machine.model, screen: recorder.screenModel, fullWh: full)
         findings = Findings.evaluate(x)
+        findingSummary = Findings.summarize(x)
+        findingsUpdatedAt = lastFindings
         avgBatteryWatts = x.avgBatteryWatts
         fullWh = full
         refreshRemaining(b, volts: volts)
