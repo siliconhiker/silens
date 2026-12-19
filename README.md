@@ -9,6 +9,12 @@ A lightweight macOS menu bar app for Apple Silicon that quietly records hardware
 - **Zero root, zero dependencies, 100% local**: Reads `AppleSMC` and kernel coalition accounting under normal user privileges, stores data locally only, never phones home, and never kills processes or alters system settings.
 - **Bilingual UI**: Switch between English, Chinese, and System default in the bottom-left sidebar.
 
+## Promo Video
+
+<a href="docs/media/silens-promo-v0.3.3.mp4"><img src="docs/media/promo-cover-v0.3.3.png" width="360" alt="SiLens promo video cover, click to play"></a>
+
+A 48-second vertical promo (v0.3.3, Chinese captions, original BGM). Click the cover to play.
+
 ![Overview](docs/images/overview.png)
 
 ![Power & Heat](docs/images/power-heat.png)

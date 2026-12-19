@@ -4,3 +4,6 @@ dist/
 *.xcodeproj
 .collab/
 .vscode/
+
+# 宣传片工程（Remotion 视频 + BGM 合成脚本），只留本地；成片放在 docs/media/
+promo/

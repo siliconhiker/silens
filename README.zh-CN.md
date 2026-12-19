@@ -9,6 +9,12 @@
 - **零 root、零依赖、纯本地**：普通用户权限直读 `AppleSMC` 与内核应用组账，数据只存本机不联网，绝不替你结束进程或篡改系统设置。
 - **中英文界面**：在窗口左下角随时切换中文、English 或跟随系统。
 
+## 宣传片
+
+<a href="docs/media/silens-promo-v0.3.3.mp4"><img src="docs/media/promo-cover-v0.3.3.png" width="360" alt="SiLens 宣传片封面，点击播放"></a>
+
+48 秒竖屏短片（v0.3.3，配原创 BGM），点封面播放。
+
 ![Overview](docs/images/zh-CN/overview.png)
 
 ![功耗、散热与降频](docs/images/zh-CN/power-heat.png)
