@@ -37,8 +37,11 @@ struct RootView: View {
         .id(engine.language)
         .onAppear {
             delegate.engine = engine
-            // 窗口关掉以后，点 Dock 图标或者再次打开 App 要能把窗口叫回来。只有视图拿得到“打开窗口”这个动作，存一份给 AppDelegate 用
+            // 窗口关掉以后，从菜单栏或再次打开 App 要能把窗口叫回来。只有视图拿得到“打开窗口”这个动作，存一份给 AppDelegate 用
             delegate.reopen = { [openWindow] in openWindow(id: "main") }
+            if ProcessInfo.processInfo.environment["SILENS_SNAPSHOT"] == nil {
+                delegate.showInDock()
+            }
             engine.refresh(force: true)
             #if DEBUG
             DevSnapshot.schedule(engine)
@@ -143,6 +146,7 @@ struct MenuContent: View {
 
     var body: some View {
         Button(T("打开窗口", "Open Window")) {
+            NSApp.setActivationPolicy(.regular)
             openWindow(id: "main")
             NSApp.activate(ignoringOtherApps: true)
         }
@@ -157,8 +161,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor var reopen: (() -> Void)?
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: nil)
+    }
+
+    @MainActor func showInDock() {
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// 关掉主窗口后自动从程序坞隐藏，只留在顶部菜单栏后台记录（最小化时仍保留在程序坞）
+    @objc private func windowWillClose(_ note: Notification) {
+        guard let w = note.object as? NSWindow, w.canBecomeMain else { return }
+        DispatchQueue.main.async {
+            let hasMain = NSApp.windows.contains { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }
+            if !hasMain { NSApp.setActivationPolicy(.accessory) }
+        }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { MainActor.assumeIsolated { reopen?() } }
+        if !hasVisibleWindows {
+            MainActor.assumeIsolated {
+                showInDock()
+                reopen?()
+            }
+        }
         return true
     }
 
