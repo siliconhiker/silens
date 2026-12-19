@@ -11,9 +11,9 @@
 
 ## 宣传片
 
-<a href="docs/media/silens-promo-v0.3.3.mp4"><img src="docs/media/promo-cover-v0.3.3.png" width="360" alt="SiLens 宣传片封面，点击播放"></a>
+https://github.com/user-attachments/assets/af8e5a2b-d054-435f-8fc4-0ebd76c73416
 
-48 秒竖屏短片（v0.3.3，配原创 BGM），点封面播放。
+48 秒竖屏短片（v0.3.3，配原创 BGM）。也可以[下载 mp4](docs/media/silens-promo-v0.3.3.mp4)。
 
 ![Overview](docs/images/zh-CN/overview.png)
 

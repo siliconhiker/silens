@@ -11,9 +11,9 @@ A lightweight macOS menu bar app for Apple Silicon that quietly records hardware
 
 ## Promo Video
 
-<a href="docs/media/silens-promo-v0.3.3.mp4"><img src="docs/media/promo-cover-v0.3.3.png" width="360" alt="SiLens promo video cover, click to play"></a>
+https://github.com/user-attachments/assets/af8e5a2b-d054-435f-8fc4-0ebd76c73416
 
-A 48-second vertical promo (v0.3.3, Chinese captions, original BGM). Click the cover to play.
+A 48-second vertical promo (v0.3.3, Chinese captions, original BGM). You can also [download the mp4](docs/media/silens-promo-v0.3.3.mp4).
 
 ![Overview](docs/images/overview.png)
 
