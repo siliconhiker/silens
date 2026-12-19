@@ -1,8 +1,8 @@
 import SiLensCore
 import SwiftUI
 
-/// 第三页“各 App”：一行一个应用组，可以展开看子进程；默认 7 列，其余在表头右键里打开；选中一行在下面的检查条里看全部字段。
-/// 字段、判定和排序和看板 index.html 的 #apps 一样
+/// 第三页“各 App”：一行一个应用组，可以展开看子进程；默认 8 列，其余在表头右键里打开；选中一行在下面的检查条里看全部字段。
+/// 字段和判定和看板 index.html 的 #apps 一样；排序只留默认列里有的指标
 struct AppsView: View {
     @EnvironmentObject var engine: Engine
     @SceneStorage("appTableColumns") private var columns = TableColumnCustomization<AppItem>()
@@ -58,37 +58,38 @@ struct AppsView: View {
         return nil
     }
 
+    /// 理想宽度按 960 宽的窗口放得下默认 8 列定；窗口更宽时各列自动拉伸
     private func table(_ items: [AppItem]) -> some View {
         Table(items, children: \.children, selection: $selection, columnCustomization: $columns) {
             Group {
                 TableColumn("App") { (i: AppItem) in NameCell(item: i, selected: i.id == selection) }
-                    .width(min: 130, ideal: 160).customizationID("app").disabledCustomizationBehavior(.visibility)
+                    .width(min: 130, ideal: 138).customizationID("app").disabledCustomizationBehavior(.visibility)
                 TableColumn(T("判定", "Verdict")) { (i: AppItem) in VerdictCell(item: i) }
                     .width(min: 60, ideal: 72).customizationID("verdict")
                 TableColumn("CPU") { (i: AppItem) in CPUCell(item: i, scale: max(100, engine.appRows.map { $0.table?.cpuPct ?? $0.cpuPct }.max() ?? 100)) }
-                    .width(min: 88, ideal: 100).customizationID("cpu")
+                    .width(min: 88, ideal: 88).customizationID("cpu")
                 TableColumn(T("走势", "Trend")) { (i: AppItem) in SparkCell(values: i.app.flatMap { engine.sparks[$0.key] }) }
                     .width(min: 60, ideal: 80).customizationID("spark").defaultVisibility(.hidden)
                 TableColumn("GPU") { (i: AppItem) in NumCell(text: i.app.flatMap { $0.gpuPct >= 0.5 ? String(format: "%.0f%%", $0.gpuPct) : nil }) }
-                    .width(min: 36, ideal: 44).customizationID("gpu")
+                    .width(min: 36, ideal: 38).customizationID("gpu")
                 TableColumn("ANE") { (i: AppItem) in NumCell(text: i.app.flatMap { $0.aneModelW >= 0.0005 ? String(format: "%.0f mW", 1000 * $0.aneModelW) : nil }) }
                     .width(min: 50, ideal: 60).customizationID("ane").defaultVisibility(.hidden)
             }
             Group {
                 TableColumn(T("功耗", "Power")) { (i: AppItem) in PowerCell(item: i, basicMode: engine.basicMode, total: engine.recentMean(30) { $0.total } ?? 0) }
-                    .width(min: 72, ideal: 88).customizationID("power")
+                    .width(min: 72, ideal: 78).customizationID("power")
                 TableColumn(T("累计能耗", "Energy")) { (i: AppItem) in NumCell(text: i.app.flatMap { a in engine.appEnergy[a.key.id].map(wh) }) }
-                    .width(min: 60, ideal: 70).customizationID("energy").defaultVisibility(.hidden)
+                    .width(min: 60, ideal: 64).customizationID("energy")
                 TableColumn("IPC") { (i: AppItem) in IPCCell(item: i) }
                     .width(min: 40, ideal: 50).customizationID("ipc").defaultVisibility(.hidden)
                 TableColumn(T("内存", "Memory")) { (i: AppItem) in NumCell(text: i.memBytes.map(mem)) }
-                    .width(min: 56, ideal: 64).customizationID("mem")
+                    .width(min: 56, ideal: 58).customizationID("mem")
                 TableColumn(T("磁盘", "Disk")) { (i: AppItem) in DiskCell(item: i) }
                     .width(min: 60, ideal: 76).customizationID("disk").defaultVisibility(.hidden)
                 TableColumn(T("排队", "Wait")) { (i: AppItem) in NumCell(text: i.schedWait.map { String(format: "%.0f%%", 100 * $0) }) }
                     .width(min: 44, ideal: 50).customizationID("wait").defaultVisibility(.hidden)
                 TableColumn(T("空闲唤醒", "Wakes/s")) { (i: AppItem) in WakeCell(item: i) }
-                    .width(min: 50, ideal: 60).customizationID("wake")
+                    .width(min: 50, ideal: 52).customizationID("wake")
             }
         }
         .frame(minHeight: 180)
@@ -157,7 +158,7 @@ struct NumCell: View {
     let text: String?
     var tip: String = ""
     var body: some View {
-        Text(text ?? "–").monospacedDigit().foregroundStyle(text == nil ? .tertiary : .primary)
+        Text(text ?? "–").monospacedDigit().lineLimit(1).foregroundStyle(text == nil ? .tertiary : .primary)
             .frame(maxWidth: .infinity, alignment: .trailing).help(tip)
     }
 }
@@ -291,7 +292,7 @@ struct PowerCell: View {
             if let s = a.share, basicMode {
                 // 基础模式：没有电源轨可校准，这是内核模型自己的数（M5 上约为实测的 1.6 倍），只用来排先后，不和整机实测比
                 Text(s.totalW >= 0.995 ? String(format: "%.2f W", s.totalW) : String(format: "%.0f mW", 1000 * s.totalW)).monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondary).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .help(T(String(format: "估算：内核能耗模型给它记的 CPU %.3f W、GPU %.3f W，没经过电源轨校准（这颗芯片还没有芯片配置），只用来排先后", s.cpuW + s.aneW, s.gpuW),
                             String(format: "Estimate: the kernel's energy model gives it CPU %.3f W and GPU %.3f W, not calibrated against power rails (this chip has no profile yet); use it only to rank apps", s.cpuW + s.aneW, s.gpuW)))
@@ -300,6 +301,7 @@ struct PowerCell: View {
                     Text(s.totalW >= 0.995 ? String(format: "%.2f W", s.totalW) : String(format: "%.0f mW", 1000 * s.totalW)).monospacedDigit()
                     if total > 0 { Text(String(format: "%.0f%%", 100 * s.totalW / total)).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
                 }
+                .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .help(T(String(format: "CPU %.3f W", s.cpuW + s.aneW) + (s.aneW > 0.0005 ? String(format: "（其中 ANE %.3f W）", s.aneW) : "") + String(format: " + GPU %.3f W（实测减底数，按模型能耗比例分）；对照：模型给它记的 CPU %.3f W、GPU %.3f W", s.gpuW, a.cpuModelW, a.gpuModelW),
                         String(format: "CPU %.3f W", s.cpuW + s.aneW) + (s.aneW > 0.0005 ? String(format: " (ANE %.3f W of it)", s.aneW) : "") + String(format: " + GPU %.3f W (measured minus baseline, shared by the energy model); for comparison, the model's own figure: CPU %.3f W, GPU %.3f W", s.gpuW, a.cpuModelW, a.gpuModelW)))
@@ -476,8 +478,8 @@ struct SplitNote: View {
                               s.rails, s.floorW, f("cpu_p"), f("cpu_e"), f("sram"), f("gpu"), Overview.floorSource(s.floorOverall).en, shownW, other, total)))
             }
             DisclosureGroup(T("这张表怎么看", "How to read this table"), isExpanded: $helpOpen) {
-            Text(T("选中一行看全部字段；在表头上点右键可以打开更多列（走势、ANE、累计能耗、IPC、磁盘、排队）。CPU 100% 表示跑满一个核。“功耗”是 P 核（ANE 也在这一路）、E 核、CPU 缓存、GPU 四路实测功率减去底数后，按各应用组的模型能耗比例分给它的部分，所以已经包含它用 ANE 的电，大致是关掉它能省的电；不含屏幕、内存等整机部分。“累计能耗”按工具栏的时间窗算。“排队”是可运行时间里没排上核的比例；所有 App 同时很高时看表格上方的提示。排查待机耗电时把排序切到“空闲唤醒”或“P 核占用”。",
-                   "Select a row to see every field; right-click the table header to show more columns (trend, ANE, energy, IPC, disk, wait). CPU 100% means one core fully busy. “Power” is the measured power of the P cores (the ANE shares this rail), E cores, CPU cache and GPU, minus their baseline, shared out to each app group by the chip's energy model. So it already includes the app's ANE use, and is roughly what quitting the app would save. Screen, memory and other whole-machine parts aren't included. “Energy” covers the time window in the toolbar. “Wait” is the share of time an app was ready to run but had no core; if every app shows it high at once, see the notice above the table. To hunt down battery drain while idle, sort by “Idle wake-ups” or “P-core use”."))
+            Text(T("选中一行看全部字段；在表头上点右键可以打开更多列（走势、ANE、IPC、磁盘、排队）。CPU 100% 表示跑满一个核。“功耗”是 P 核（ANE 也在这一路）、E 核、CPU 缓存、GPU 四路实测功率减去底数后，按各应用组的模型能耗比例分给它的部分，所以已经包含它用 ANE 的电，大致是关掉它能省的电；不含屏幕、内存等整机部分。“累计能耗”按工具栏的时间窗算。“排队”是可运行时间里没排上核的比例；所有 App 同时很高时看表格上方的提示。排查待机耗电时把排序切到“空闲唤醒”或“累计能耗”。",
+                   "Select a row to see every field; right-click the table header to show more columns (trend, ANE, IPC, disk, wait). CPU 100% means one core fully busy. “Power” is the measured power of the P cores (the ANE shares this rail), E cores, CPU cache and GPU, minus their baseline, shared out to each app group by the chip's energy model. So it already includes the app's ANE use, and is roughly what quitting the app would save. Screen, memory and other whole-machine parts aren't included. “Energy” covers the time window in the toolbar. “Wait” is the share of time an app was ready to run but had no core; if every app shows it high at once, see the notice above the table. To hunt down battery drain while idle, sort by “Idle wake-ups” or “Energy”."))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

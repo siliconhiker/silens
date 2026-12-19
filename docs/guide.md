@@ -35,10 +35,10 @@ Combines the **breakdown tree**, a **stacked power chart**, and **jump attributi
 
 Shows one row per app (grouping each app with its helper, WebKit, and XPC processes into a single resource coalition), expandable to inspect child processes.
 
-- **Default 7 columns**: App, Verdict (compute-bound, light load, waiting on memory, etc.), CPU (orange P cores, teal E cores), GPU, Power, Memory, and Idle wakeups.
-- **Optional columns** (right-click the table header): Sparkline, ANE, Cumulative Energy, IPC, Disk, and Scheduling wait.
+- **Default 8 columns**: App, Verdict (compute-bound, light load, waiting on memory, etc.), CPU (orange P cores, teal E cores), GPU, Power, Cumulative Energy (over the toolbar time window), Memory, and Idle wakeups.
+- **Optional columns** (right-click the table header): Sparkline, ANE, IPC, Disk, and Scheduling wait.
 - Selecting a row displays all fields and the reasoning behind its verdict below the table; hovering over an app name shows visibility state, grouped process count, category, bundle ID, and path.
-- Sortable by CPU, GPU, Power, Cumulative Energy, Memory, Scheduling wait, Idle wakeups, or P-core usage.
+- Sortable by CPU, GPU, Power, Cumulative Energy, Memory, or Idle wakeups.
 
 ![Apps](images/apps.png)
 

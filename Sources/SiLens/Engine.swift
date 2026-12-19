@@ -240,9 +240,7 @@ final class Engine: ObservableObject {
         case .power: return a.share?.totalW ?? 0
         case .energy: return appEnergy[a.key.id] ?? 0
         case .mem: return t?.memBytes ?? a.memBytes
-        case .wait: return (t?.cpuPct ?? 0) >= 1 ? t?.schedWait ?? 0 : 0
         case .wake: return a.idleWakeupsPerSec
-        case .pcpu: return t?.pCpuPct ?? 0
         }
     }
 
@@ -399,9 +397,9 @@ private let hmFormatter: DateFormatter = {
 
 func hm(_ t: Double) -> String { hmFormatter.string(from: Date(timeIntervalSince1970: t)) }
 
-/// App 表的排序指标（和看板一样）
+/// App 表的排序指标：只放默认列里看得到的。看板还有“排队”和“P 核占用”，对一般用户太细，这里不放
 enum AppSort: String, CaseIterable, Identifiable {
-    case cpu, gpu, power, energy, mem, wait, wake, pcpu
+    case cpu, gpu, power, energy, mem, wake
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -410,9 +408,7 @@ enum AppSort: String, CaseIterable, Identifiable {
         case .power: T("功耗", "Power")
         case .energy: T("累计能耗", "Energy")
         case .mem: T("内存", "Memory")
-        case .wait: T("排队", "Waiting")
         case .wake: T("空闲唤醒", "Idle wake-ups")
-        case .pcpu: T("P 核占用", "P-core use")
         }
     }
 }

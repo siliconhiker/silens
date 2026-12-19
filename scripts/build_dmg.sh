@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION=${VERSION:-0.3.3}
+VERSION=${VERSION:-0.3.4}
 APP=dist/SiLens.app
 DMG=dist/SiLens-$VERSION.dmg
 
