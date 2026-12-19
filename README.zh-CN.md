@@ -1,19 +1,36 @@
-# SiLens（硅鉴）
+<p align="center"><img src="assets/brand/silens_logo_vector.svg" width="96" alt="SiLens logo"></p>
 
-[English](README.md) | 中文
+<h1 align="center">SiLens（硅鉴）</h1>
 
-一个常驻菜单栏、很少需要打开的 macOS 功耗诊断工具：在后台安静记录 Apple Silicon 笔记本的电源轨与进程能耗，找出**用电池时察觉不到、却一直在耗电的来源**，告诉你它耗了多少、怎么处理、能多用多久。
+<p align="center"><a href="README.md">English</a> | <b>简体中文</b></p>
+
+<p align="center">
+  <b>一个常驻菜单栏、很少需要打开的 macOS 功耗诊断工具：在后台安静记录 Apple Silicon 笔记本的电源轨与进程能耗，找出用电池时察觉不到、却一直在耗电的来源，告诉你它耗了多少、怎么处理、能多用多久。</b>
+</p>
+
+<p align="center">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-111111?style=flat-square&logo=apple&logoColor=white">
+  <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-M5%20%C2%B7%20M1-34D399?style=flat-square">
+  <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white">
+  <img alt="Zero dependencies" src="https://img.shields.io/badge/%E9%9B%B6%E4%BE%9D%E8%B5%96-root%20%E4%B8%8D%E9%9C%80%E8%A6%81-A3E635?style=flat-square">
+  <a href="https://github.com/siliconhiker/silens/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/siliconhiker/silens?style=flat-square&label=release"></a>
+  <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-1F6FEB?style=flat-square"></a>
+  <a href="https://linux.do"><img alt="LINUX DO" src="https://img.shields.io/badge/LINUX-DO-FFB003.svg?style=flat-square&logo=data:image/svg%2bxml;base64,DQo8c3ZnIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiPjxwYXRoIGQ9Ik00Ni44Mi0uMDU1aDYuMjVxMjMuOTY5IDIuMDYyIDM4IDIxLjQyNmM1LjI1OCA3LjY3NiA4LjIxNSAxNi4xNTYgOC44NzUgMjUuNDV2Ni4yNXEtMi4wNjQgMjMuOTY4LTIxLjQzIDM4LTExLjUxMiA3Ljg4NS0yNS40NDUgOC44NzRoLTYuMjVxLTIzLjk3LTIuMDY0LTM4LjAwNC0yMS40M1EuOTcxIDY3LjA1Ni0uMDU0IDUzLjE4di02LjQ3M0MxLjM2MiAzMC43ODEgOC41MDMgMTguMTQ4IDIxLjM3IDguODE3IDI5LjA0NyAzLjU2MiAzNy41MjcuNjA0IDQ2LjgyMS0uMDU2IiBzdHlsZT0ic3Ryb2tlOm5vbmU7ZmlsbC1ydWxlOmV2ZW5vZGQ7ZmlsbDojZWNlY2VjO2ZpbGwtb3BhY2l0eToxIi8+PHBhdGggZD0iTTQ3LjI2NiAyLjk1N3EyMi41My0uNjUgMzcuNzc3IDE1LjczOGE0OS43IDQ5LjcgMCAwIDEgNi44NjcgMTAuMTU3cS00MS45NjQuMjIyLTgzLjkzIDAgOS43NS0xOC42MTYgMzAuMDI0LTI0LjM4N2E2MSA2MSAwIDAgMSA5LjI2Mi0xLjUwOCIgc3R5bGU9InN0cm9rZTpub25lO2ZpbGwtcnVsZTpldmVub2RkO2ZpbGw6IzE5MTkxOTtmaWxsLW9wYWNpdHk6MSIvPjxwYXRoIGQ9Ik03Ljk4IDcwLjkyNmMyNy45NzctLjAzNSA1NS45NTQgMCA4My45My4xMTNRODMuNDI2IDg3LjQ3MyA2Ni4xMyA5NC4wODZxLTE4LjgxIDYuNTQ0LTM2LjgzMi0xLjg5OC0xNC4yMDMtNy4wOS0yMS4zMTctMjEuMjYyIiBzdHlsZT0ic3Ryb2tlOm5vbmU7ZmlsbC1ydWxlOmV2ZW5vZGQ7ZmlsbDojZjlhZjAwO2ZpbGwtb3BhY2l0eToxIi8+PC9zdmc+"></a>
+</p>
+
+https://github.com/user-attachments/assets/af8e5a2b-d054-435f-8fc4-0ebd76c73416
+
+<p align="center"><sub>48 秒宣传片：MacBook Air M5 掉电快，到底是 Mac 本身在耗，还是 App 开太多（v0.3.3，原创 BGM，本机 Remotion 渲染）。<br>
+⬇ <a href="https://github.com/siliconhiker/silens/raw/main/docs/media/silens-promo-v0.3.3.mp4">下载 mp4</a></sub></p>
+
+---
+
+## 核心亮点
 
 - **专注“隐形耗电”**：只在用电池时排查后台、锁屏、合盖后的持续耗电——没在用却占着 GPU 的 App、亮着屏却没人用的时间、偏高亮度、USB-C 外设取电、合盖掉电过快。
 - **实时视图（0.3 起）**：**Overview** 一句话说清整机瓦数、谁在耗电、还能用多久和降频风险；**功耗、散热与降频**查看分解树、堆叠图、温度与降频；**各 App** 查看 CPU、GPU、功耗、内存与负载判定。
 - **零 root、零依赖、纯本地**：普通用户权限直读 `AppleSMC` 与内核应用组账，数据只存本机不联网，绝不替你结束进程或篡改系统设置。
 - **中英文界面**：在窗口左下角随时切换中文、English 或跟随系统。
-
-## 宣传片
-
-https://github.com/user-attachments/assets/af8e5a2b-d054-435f-8fc4-0ebd76c73416
-
-48 秒竖屏短片（v0.3.3，配原创 BGM）。也可以[下载 mp4](docs/media/silens-promo-v0.3.3.mp4)。
 
 ![Overview](docs/images/zh-CN/overview.png)
 
