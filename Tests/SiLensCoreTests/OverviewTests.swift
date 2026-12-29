@@ -23,6 +23,31 @@ final class OverviewTests: XCTestCase {
         XCTAssertTrue(quiet.en.hasSuffix("Charging."))
         for t in [clamp, busy, quiet] { XCTAssertNil(t.en.range(of: "\\p{Han}", options: .regularExpression)) }
     }
+
+    func testPressureReason() {
+        let m = SystemStats.Memory(app: 8.7, wired: 6.1, compressed: 11.3, cached: 5.0, free: 0.1)
+        func why(_ level: Int, _ c: Double, _ d: Double, _ out: Double, _ mem: SystemStats.Memory?) -> LocalizedText? {
+            Overview.pressureReason(level, memory: mem, compressMBs: c, decompressMBs: d, swapOutMBs: out)
+        }
+        // 正常、未知：数字再大也不出原因
+        XCTAssertNil(why(1, 72, 78, 50, m)); XCTAssertNil(why(0, 72, 78, 50, m))
+        // 用户截图那一刻：换出为 0，不能说在用硬盘
+        let busy = why(2, 72.1, 78.5, 0, m)
+        XCTAssertEqual(busy?.zh, "内存吃紧，系统在反复压缩、解压数据来腾地方，压缩后的数据占了 11.3 GB。")
+        // 换出优先，危急同样适用
+        let swap = why(4, 72, 78, 12, m)
+        XCTAssertTrue(swap?.zh.contains("硬盘（12.0 MB/s）") == true)
+        // 只压不解，不能说“反复”
+        let still = why(2, 5, 0, 0.1, m)
+        XCTAssertEqual(still?.zh, "内存吃紧，系统把一部分数据压缩起来省地方，压缩后仍占 11.3 GB。")
+        // 读不到构成：只报等级，不编数字
+        let none = why(2, 72, 78, 0, nil)
+        XCTAssertEqual(none?.zh, "系统报告内存吃紧。")
+        // 压缩器几乎没占：不能拿压缩当原因
+        var locked = m; locked.wired = 25; locked.compressed = 0.02
+        XCTAssertEqual(why(2, 72, 78, 0, locked), none)
+        for t in [busy, swap, still, none] { XCTAssertNil(t?.en.range(of: "\\p{Han}", options: .regularExpression)) }
+    }
 }
 
 final class ThermalSeriesTests: XCTestCase {
