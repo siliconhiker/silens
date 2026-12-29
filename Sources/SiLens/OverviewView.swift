@@ -242,11 +242,17 @@ struct MemoryCard: View {
         Card(title: T("内存 · 磁盘 · 网络", "Memory · Disk · Network")) {
             let pr = s?.pressure ?? 0
             BigLine(value: Overview.pressure(pr).text, color: pr == 1 ? Theme.ok : pr == 2 ? Theme.warn : pr == 4 ? Theme.bad : Theme.idle)
+            if let s, let why = Overview.pressureReason(pr, memory: s.memory, compressMBs: s.compressMBs, decompressMBs: s.decompressMBs, swapOutMBs: s.swapOutMBs) {
+                // ViewThatFits 按不换行的理想宽度判断放不放得下；不定死的话，长句一出来两列就跳成一列。
+                // 276 = 卡片最小宽 300 − 左右内边距 2 × 12
+                Text(why.text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .frame(idealWidth: 276, maxWidth: .infinity, alignment: .leading)
+            }
             if let m = s?.memory {
                 MemoryBar(m: m)
-                KV(label: T("内存 已用 / 可用", "Memory used / available"),
-                   tip: T("已用 = App 内存 + 内核锁定 + 压缩器；可用 = 缓存 + 空闲。两者相加比物理内存少几百 MB，那部分是固件和内核启动时留用的，系统不计入",
-                          "Used = app memory + wired + compressed. Available = cached files + free. Together they come to a few hundred MB less than the installed memory; that part is reserved by firmware and the kernel at boot."),
+                KV(label: T("内存 已用 / 可回收（含缓存）", "Used / reclaimable (incl. cache)"),
+                   tip: T("已用 = App 内存 + 内核锁定 + 压缩器；可回收 = 缓存 + 空闲，缓存是最近读过的文件等数据，需要时系统可以清掉，但不是空着的。两者相加比物理内存少几百 MB，那部分是固件和内核启动时留用的，系统不计入",
+                          "Used = app memory + wired + compressed. Reclaimable = cached files + free. The cache holds things like recently read files; macOS can clear it when needed, but it isn't empty. Together they come to a few hundred MB less than the installed memory; that part is reserved by firmware and the kernel at boot."),
                    value: String(format: "%.1f / %.1f GB", m.used, m.available))
             }
             let rd = engine.recentMean(30) { $0.memRead }, wr = engine.recentMean(30) { $0.memWrite }
@@ -266,7 +272,7 @@ struct MemoryCard: View {
     }
 }
 
-/// 物理内存的五段：App、内核锁定、压缩器（已用），缓存、空闲（可用）
+/// 物理内存的五段：App、内核锁定、压缩器（已用），缓存、空闲（可回收）
 struct MemoryBar: View {
     let m: SystemStats.Memory
 
@@ -284,7 +290,7 @@ struct MemoryBar: View {
                 }
             }
             .frame(height: 12).clipShape(RoundedRectangle(cornerRadius: 3))
-            .help(T("物理内存的构成，左边三块是已用，右边两块是可用", "What physical memory holds. The three blocks on the left are in use; the two on the right are available."))
+            .help(T("物理内存的构成，左边三块是已用，右边两块是可回收", "What physical memory holds. The three blocks on the left are in use; the two on the right are reclaimable."))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), alignment: .leading)], alignment: .leading, spacing: 2) {
                 ForEach(parts, id: \.0) { p in
                     HStack(spacing: 4) {

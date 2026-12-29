@@ -52,6 +52,32 @@ public enum Overview {
         }
     }
 
+    /// 压力警告、危急时标题下面的一句原因；正常或读不到等级时为 nil。
+    /// 等级是内核给的，这里只说同一周期里读得到的现象，按要紧程度选一条：正在往硬盘换出 > 反复压缩解压 > 压缩器占用。
+    /// 1 MB/s（滤掉零星换页）和 5%（压缩器占用值得一提）都是显示门槛，不是内核判定压力的门槛
+    public static func pressureReason(_ level: Int, memory m: SystemStats.Memory?, compressMBs: Double, decompressMBs: Double,
+                                      swapOutMBs: Double) -> LocalizedText? {
+        guard level == 2 || level == 4 else { return nil }
+        let tight = level == 4 ? L("内存严重吃紧", "Memory is critically tight") : L("内存吃紧", "Memory is tight")
+        if swapOutMBs >= 1 {
+            return L(tight.zh + String(format: "，系统正在把一部分数据挪到硬盘（%.1f MB/s），App 可能变慢。", swapOutMBs),
+                     tight.en + String(format: ": macOS is moving some data to disk (%.1f MB/s). Apps may slow down.", swapOutMBs))
+        }
+        // 压缩器占得少时（比如内存主要被内核锁定）不提它的大小。按比例算，8 GB 和 128 GB 的机器都适用
+        let held = m.flatMap { $0.compressed >= 0.05 * ($0.used + $0.available) && $0.compressed > 0 ? $0.compressed : nil }
+        if compressMBs >= 1, decompressMBs >= 1 {
+            return L(tight.zh + "，系统在反复压缩、解压数据来腾地方" + (held.map { String(format: "，压缩后的数据占了 %.1f GB", $0) } ?? "") + "。",
+                     tight.en + ": macOS keeps compressing and decompressing data to make room"
+                         + (held.map { String(format: ", and compressed data takes up %.1f GB", $0) } ?? "") + ".")
+        }
+        if let held {
+            return L(tight.zh + String(format: "，系统把一部分数据压缩起来省地方，压缩后仍占 %.1f GB。", held),
+                     tight.en + String(format: ". macOS has compressed some data to save room, and it still takes up %.1f GB.", held))
+        }
+        return level == 4 ? L("系统报告内存严重吃紧。", "macOS reports that memory is critically tight.")
+            : L("系统报告内存吃紧。", "macOS reports that memory is tight.")
+    }
+
     /// 顶上一行结论要用的事实
     public struct Facts: Sendable {
         /// 整机最近 30 秒的平均功率，W

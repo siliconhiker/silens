@@ -23,6 +23,40 @@ final class OverviewTests: XCTestCase {
         XCTAssertTrue(quiet.en.hasSuffix("Charging."))
         for t in [clamp, busy, quiet] { XCTAssertNil(t.en.range(of: "\\p{Han}", options: .regularExpression)) }
     }
+
+    func testPressureReason() {
+        let m = SystemStats.Memory(app: 8.7, wired: 6.1, compressed: 11.3, cached: 5.0, free: 0.1)
+        func why(_ level: Int, _ c: Double, _ d: Double, _ out: Double, _ mem: SystemStats.Memory?) -> LocalizedText? {
+            Overview.pressureReason(level, memory: mem, compressMBs: c, decompressMBs: d, swapOutMBs: out)
+        }
+        // 正常、未知：数字再大也不出原因
+        XCTAssertNil(why(1, 72, 78, 50, m)); XCTAssertNil(why(0, 72, 78, 50, m))
+        // 用户截图那一刻：换出为 0，不能说在用硬盘
+        let busy = why(2, 72.1, 78.5, 0, m)
+        XCTAssertEqual(busy?.zh, "内存吃紧，系统在反复压缩、解压数据来腾地方，压缩后的数据占了 11.3 GB。")
+        // 换出优先于压缩；危急时语气跟着变
+        let swap = why(4, 72, 78, 12, m)
+        XCTAssertEqual(swap?.zh, "内存严重吃紧，系统正在把一部分数据挪到硬盘（12.0 MB/s），App 可能变慢。")
+        // 只压不解，不能说“反复”
+        let still = why(2, 5, 0, 0.1, m)
+        XCTAssertEqual(still?.zh, "内存吃紧，系统把一部分数据压缩起来省地方，压缩后仍占 11.3 GB。")
+        // 读不到构成：只报等级，不编数字
+        let none = why(2, 0, 0, 0, nil), critical = why(4, 0, 0, 0, nil)
+        XCTAssertEqual(none?.zh, "系统报告内存吃紧。")
+        XCTAssertEqual(critical?.zh, "系统报告内存严重吃紧。")
+        // 内核锁定占大头、压缩器几乎没占：不能拿压缩当原因
+        XCTAssertEqual(why(2, 0, 0, 0, .init(app: 4, wired: 25, compressed: 0.02, cached: 2, free: 0.1)), none)
+        // 128 GB 机器上残留 1.2 GB 压缩页（不到 1%）也不算；8 GB 机器上 0.8 GB（一成）要提
+        XCTAssertEqual(why(2, 0, 0, 0, .init(app: 20, wired: 100, compressed: 1.2, cached: 6, free: 0.5)), none)
+        XCTAssertTrue(why(2, 0, 0, 0, .init(app: 4, wired: 2, compressed: 0.8, cached: 1, free: 0.1))?.zh.contains("仍占 0.8 GB") == true)
+        // 压缩器占得少，但正在反复压缩解压：照说现象，省掉占用
+        let churn = why(2, 40, 30, 0, .init(app: 5, wired: 2, compressed: 0.2, cached: 0.6, free: 0.1))
+        XCTAssertEqual(churn?.zh, "内存吃紧，系统在反复压缩、解压数据来腾地方。")
+        for t in [busy, swap, still, none, critical, churn] {
+            XCTAssertFalse(t?.en.isEmpty ?? true)
+            XCTAssertNil(t?.en.range(of: "\\p{Han}", options: .regularExpression))
+        }
+    }
 }
 
 final class ThermalSeriesTests: XCTestCase {
