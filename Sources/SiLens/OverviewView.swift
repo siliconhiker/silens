@@ -243,8 +243,9 @@ struct MemoryCard: View {
             let pr = s?.pressure ?? 0
             BigLine(value: Overview.pressure(pr).text, color: pr == 1 ? Theme.ok : pr == 2 ? Theme.warn : pr == 4 ? Theme.bad : Theme.idle)
             if let s, let why = Overview.pressureReason(pr, memory: s.memory, compressMBs: s.compressMBs, decompressMBs: s.decompressMBs, swapOutMBs: s.swapOutMBs) {
-                // ViewThatFits 按不换行的理想宽度判断放不放得下；不定死的话，长句一出来两列就跳成一列
-                Text(why.text).font(.callout).foregroundStyle(.secondary)
+                // ViewThatFits 按不换行的理想宽度判断放不放得下；不定死的话，长句一出来两列就跳成一列。
+                // 276 = 卡片最小宽 300 − 左右内边距 2 × 12
+                Text(why.text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .frame(idealWidth: 276, maxWidth: .infinity, alignment: .leading)
             }
             if let m = s?.memory {
